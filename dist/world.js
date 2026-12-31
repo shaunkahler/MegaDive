@@ -171,13 +171,45 @@ const gameInput=new InputRouter(owner=>{
   drawBoard()
 });
 function downloadLocal(blob,name){const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name.replace(/[^a-zA-Z0-9._-]/g,'_');document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),15000)}
+function pickLocal(state,done,fail){
+ const input=$('retro-input'),label=$('retro-select-label'),picker=$('retro-picker');
+ label.textContent=state?'Choose .state file':'Browse device files';
+ input.value='';picker.hidden=false;
+ const change=()=>{
+  const file=input.files?.[0];
+  input.value='';
+  done(file)
+ };
+ const cancel=()=>done(null);
+ input.addEventListener('change',change);
+ input.addEventListener('cancel',cancel);
+ try{
+  if(typeof input.showPicker==='function')input.showPicker();
+  else input.click()
+ }catch(error){
+  // The real input is still reachable with a fresh tap outside immersive VR.
+  fail(Error(session?'This browser needs a tap outside VR.':'Tap Browse to open your file picker.'))
+ }
+ return ()=>{
+  input.removeEventListener('change',change);
+  input.removeEventListener('cancel',cancel);
+  input.value='';picker.hidden=true
+ }
+}
+const deviceFiles=spatial?{
+ list:id=>bridgeGet('/api/files?id='+encodeURIComponent(id)),
+ async read(entry){
+  const res=await fetch('/api/import-file?id='+encodeURIComponent(entry.id),{headers:bridgeHeaders(),cache:'no-store',signal:AbortSignal.timeout(20000)});
+  if(!res.ok)throw Error((await res.json()).error||'Could not read file.');
+  return new File([await res.arrayBuffer()],entry.name)
+ }
+}:null;
 const modules=new ActivityModules({
  isolate:createIsolatedRuntime,soundcloud:createSoundCloudWidget,parkAudio:()=>{if(boardMode==='activity'&&activities.active()?.app.id==='md.soundcloud')hidePanel()},input:gameInput,immersive:()=>!!session,
  controls:{get:()=>({...gameBindings}),set:raw=>{const next=normalizeXRBindings(raw);if(!next)throw Error('Invalid controller mapping');if(gameInput.owner)throw Error('Release game controls before remapping');gameBindings=next;saveMotion()}},
  update:()=>{if(panel.visible&&boardMode==='activity')drawBoard()},
  edit:(key,label,value)=>beginEditor('activityField',{appId:activities.active().app.id,key,label,max:2000},value),
- chooseROM:()=>{if(spatial){switchBoard('files');creatorMessage('Select a granted ROM file, then Import.')}else $('rom-file').click()},
- chooseState:()=>{if(spatial){switchBoard('files');creatorMessage('Select a matching .state file, then Import.')}else $('state-file').click()},
+ deviceFiles,pickLocal,leaveVR:()=>session.end(),
  download:downloadLocal
 });
 activities=createActivityUI(catalog,{media:mediaHost,modules,
@@ -752,7 +784,7 @@ function endGrab(cancel=false){if(!grab)return;const g=grab;grab=null;if(cancel)
  if(JSON.stringify(g.original.position)!==JSON.stringify(g.last.position)||JSON.stringify(g.original.scale)!==JSON.stringify(g.last.scale))catalog.update(g.id,{position:g.last.position,scale:g.last.scale},'Grab / scale '+g.original.name)}
 
 window.addEventListener('keydown',e=>{
-  let k=e.key.toLowerCase();if(e.target.closest?.('#launch,#html-lab'))return;heldKeys.add(k);
+  let k=e.key.toLowerCase();if(e.target.closest?.('#launch,#html-lab')||e.target.closest?.('#retro-picker')&&e.key!=='Escape')return;heldKeys.add(k);
   if(gameInput.returnGate&&!gameInput.owner){e.preventDefault();return}
   if(gameInput.owner){if(k==='escape'||k==='q'){e.preventDefault();gameInput.release();return}e.preventDefault();if(Object.hasOwn(KEY_PAD,k))gameKeys.add(k);return}
   if(boardMode==='editor'&&editor&&!editorBusy){if((e.ctrlKey||e.metaKey)&&k==='v')return;if(e.key.length===1&&!e.ctrlKey&&!e.metaKey&&!e.altKey){e.preventDefault();editorInput(e.key);return}if(k==='backspace'){e.preventDefault();clickBoard('editor:back');return}if(k==='escape'){cancelEditor();return}if(k==='enter'&&['worldSource','writeText','activityField'].includes(editor.kind)){e.preventDefault();editorInput('\n');return}}
@@ -783,7 +815,6 @@ window.addEventListener('keydown',e=>{
   if(k==='enter'&&!wheel&&!e.target.closest?.('#launch,button,a')){selectRay(desktopRay(canvas.clientWidth/2,canvas.clientHeight/2))}
 });window.addEventListener('keyup',e=>{keys.delete(e.key.toLowerCase());gameKeys.delete(e.key.toLowerCase());heldKeys.delete(e.key.toLowerCase())});
 window.addEventListener('blur',()=>{gameInput.release();keys.clear();heldKeys.clear();releaseStick();endGrab(true)});
-for(const id of ['rom-file','state-file'])$(id).addEventListener('change',e=>{const file=e.target.files?.[0];if(file)void importRetroFile(file,id==='state-file').catch(err=>creatorMessage(err.message));e.target.value=''});
 for(const [name,index] of Object.entries({up:4,down:5,left:6,right:7,b:0,a:8,y:1,x:9,start:3,select:2,l:10,r:11})){
  const el=$('retro-'+name);el.addEventListener('pointerdown',e=>{if(!gameInput.owner)return;e.preventDefault();el.setPointerCapture?.(e.pointerId);touchMask|=1<<index});
  for(const event of ['pointerup','pointercancel','lostpointercapture'])el.addEventListener(event,e=>{touchMask&=~(1<<index)})
