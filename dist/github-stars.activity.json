@@ -1,0 +1,31 @@
+{
+  "format": "megadive-activity-v1",
+  "id": "example.github-stars",
+  "name": "Three.js stars",
+  "version": "1.0.0",
+  "icon": "chart",
+  "description": "A public GitHub repository's star count.",
+  "endpoints": [
+    {
+      "id": "stars",
+      "method": "GET",
+      "url": "https://api.github.com/repos/mrdoob/three.js"
+    }
+  ],
+  "surface": {
+    "layout": "card",
+    "title": "Three.js stars",
+    "description": "Public repository \u00b7 no sign-in",
+    "fields": [],
+    "actions": [
+      {
+        "id": "refresh",
+        "label": "Fetch star count",
+        "endpoint": "stars",
+        "input": [],
+        "response": "stargazers_count"
+      }
+    ],
+    "display": "metric"
+  }
+}

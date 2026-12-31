@@ -1,0 +1,29 @@
+{
+  "format": "megadive-activity-v1",
+  "id": "example.board",
+  "name": "Tile game API",
+  "version": "1.0.0",
+  "icon": "board",
+  "description": "A board surface controlled by a developer's game API.",
+  "endpoints": [
+    { "id": "move", "method": "POST", "url": "https://api.example.com/move" },
+    { "id": "reset", "method": "POST", "url": "https://api.example.com/reset" }
+  ],
+  "surface": {
+    "layout": "board",
+    "title": "Tile game API",
+    "description": "Select two squares and play a move.",
+    "fields": [],
+    "board": {
+      "rows": 4,
+      "cols": 4,
+      "select": "move",
+      "initial": ["●","","","","","","","","","","","","","","",""],
+      "response": "cells"
+    },
+    "actions": [
+      { "id": "move", "label": "Play move", "endpoint": "move", "input": ["from", "to"], "required": ["from", "to"], "response": "message" },
+      { "id": "reset", "label": "Reset board", "endpoint": "reset", "input": [], "response": "message" }
+    ]
+  }
+}

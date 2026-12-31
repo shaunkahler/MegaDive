@@ -1,0 +1,22 @@
+{
+  "format": "megadive-activity-v1",
+  "id": "example.echo",
+  "name": "Quick prompt",
+  "version": "1.0.0",
+  "icon": "chat",
+  "description": "Send a prompt to a developer-owned API and display its text.",
+  "endpoints": [
+    { "id": "ask", "method": "POST", "url": "https://api.example.com/echo" }
+  ],
+  "surface": {
+    "layout": "card",
+    "title": "Quick prompt",
+    "description": "Enter a prompt and send it to your configured service.",
+    "fields": [
+      { "id": "prompt", "type": "text", "label": "Prompt", "maxLength": 1000 }
+    ],
+    "actions": [
+      { "id": "ask", "label": "Ask", "endpoint": "ask", "input": ["prompt"], "required": ["prompt"], "response": "answer" }
+    ]
+  }
+}

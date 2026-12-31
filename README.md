@@ -1,48 +1,79 @@
-# MegaDive OS 🌌
+# MegaDive 0.8 — concurrent spatial activities
 
-**A Standalone Spatial OS Architecture for Meta Quest 3 (Snapdragon XR2 Gen 2)**
+MegaDive is a local-first WebXR environment with a built-in creation engine. The Android APK bundles Three.js 0.180.0, Rapier 0.19.3 (WASM), the browser compositor, and the native companion. Built-in worlds and creation tools load without a CDN, Google Cloud, or a backend account.
 
-MegaDive is an experimental, bare-metal native Android/Linux application designed to operate as a primary Shell interface, completely bypassing the standard Meta Quest Horizon OS. Built strictly in C++ using the Android NDK and designed for OpenXR, MegaDive focuses on maximizing thermal efficiency, aggressive memory optimization, and zero-latency asynchronous rendering on resource-constrained mobile hardware.
+## Activities
 
-## 🚀 Vision
+The world starts with a radial activity launcher. Press **Q** on a keyboard, tap **Activities** in the phone preview, or squeeze the **right grip in Living mode**. Pin up to six shortcuts; All apps includes every system and installed activity. TV, Circuit Run, a countdown timer, private scratchpad, local AI prompt and offline board game demonstrate concurrent spatial activities. Hide (or Q / right grip / Escape) suspends the focused activity rather than deleting it. Running lists open sessions, and Done explicitly closes an activity. A timer continues while another app is focused. The shell caps suspended/foreground activity sessions at four; their state is in-memory.
 
-To provide a seamless, massive-world MMO and productivity environment natively on standalone VR/MR headsets. By dropping Java/Kotlin overhead and interfacing directly with the Linux kernel and OpenXR runtime, MegaDive extracts maximum performance from the Snapdragon XR2 Gen 2 architecture.
+Install third-party activities as a `.activity.json` file or HTTPS manifest URL. Review declared endpoint(s), then install; no app code runs inside the shell. The developer's API supplies JSON values and board state, and MegaDive renders interaction and controls. The bundled API example is a real read-only public GitHub integration. See [the Activity SDK developer guide](ACTIVITY-SDK.md) and the manifests and demo backend in `examples/`.
 
-## 🧠 Core Architecture & Features (Current Scaffold)
+## TV and arcade
 
-*   **OS Override (Home Launcher):** Configured via `AndroidManifest.xml` to act as an Android Home Intent, dropping the user directly into the MegaDive shell upon boot.
-*   **Bare-Metal Execution:** Utilizes `android_native_app_glue` to run entirely in C++, bypassing the Dalvik/ART virtual machine to eliminate garbage collection stutters.
-*   **Aggressive Power Management:** Requests Meta-specific permissions (`com.oculus.permission.SET_CPU_GPU_LEVEL`) to command Level 5 (Maximum Sustained) clock speeds during heavy portal loads.
-*   **3-World Cache Engine (Memory Arenas):** Uses low-level Linux `mmap` to pre-allocate gigabyte-scale memory arenas (Home, Active, Staging). Utilizes `madvise(MADV_DONTNEED)` to gracefully return pages to the OS, evading the Android Low Memory Killer (LMK) during massive world transitions.
-*   **Strict CPU Core Affinity:** Physically locks the main engine loop to the Snapdragon Prime Core (Cortex-X4) via `sched_setaffinity` to prevent the OS governor from throttling the render thread.
+- **TV:** All apps → TV. Choose a local video file or enter a direct HTTPS video URL that supports browser CORS and a device-supported codec. The video appears at a separate position to the right of the activity panel; close the controller with Hide, then open another app. Select the video surface or return to TV to pause, move it near you or stop. A single hardware/browser video decoder and video texture are allocated only on playback. File URLs are in-session only.
+- **YouTube on Android:** TV → Skateboarding, Retro gaming, YouTube, or paste a YouTube watch/playlist link. This opens the native browser. Start the video, select **Pin TV** at the bottom of the browser, then open another activity. Select the pinned screen for browser controls; TV → Stop screen clears that WebView. This uses the existing single native compositor (up to ~8 frame captures/sec), so opening another web page replaces the pinned browser's content. No scraping, ad removal, YouTube account integration, or proprietary playback bypass. Actual video compatibility, latency, audio and thermal load need device testing.
+- **Circuit Run:** All apps → Circuit Run dynamically imports a small original, offline turn-based arcade puzzle. Collect each charge and reach the exit. Hide preserves the run and Done discards it. No emulator or ROM is bundled; this is the first trusted lazy-loaded module, not Libretro.
+- **Resource policy:** one focused interactive canvas, one independent media surface, four logical activity sessions. Only timers progress while parked; parked network actions are aborted and other games freeze. No untrusted downloaded source code can run in the privileged world. Module code is loaded on demand from the trusted app origin and cached by the browser; arbitrary remote installable native cores are a future step.
 
-## 🛠️ Prerequisites & Build Setup
 
-Currently, this repository contains the foundational C++ kernel overrides and build scaffolding. To compile the engine into a functional APK, you will need:
+## Start here
 
-1.  **Android Studio** (Flamingo or newer recommended)
-2.  **Android NDK** (Side-by-side installation via SDK Manager)
-3.  **CMake** (Version 3.22.1+)
-4.  **Meta OpenXR Mobile SDK:** You must download the proprietary Meta OpenXR SDK and link `libopenxr_loader.so` in `CMakeLists.txt`.
+- **Living:** walk, explore, collect orbs, ride vehicles, equip a jetpack, interact with objects and open portals.
+- **Create:** build shapes, select scene objects, edit position/rotation/scale/color, grab and two-hand scale, freeze/unfreeze, configure gravity/collision/spin and attach an interaction. Changes autosave with 12 undo/redo revisions per world.
+- **Worlds:** create, rename, switch, export/import JSON, and return to a locally remembered position. The three built-ins are The overlook, The studio, and Orb relay. Scenery in the built-in bases is fixed; authored objects are editable.
+- **Model library:** import uncompressed, self-contained GLB 2.0 files from device storage (16 MiB per model), filter names/tags and place copies. JSON exports reference model hashes; move model files separately when moving to another device.
+- **Voice / commands:** use typed commands offline, or dictate using the browser's optional speech recognition service, review, then execute. Example: “add a cube”, “move it up 2 meters”, “make it twice as big”, “freeze it”, “open browser”. Speech availability and privacy depend on the browser.
+- **Local AI:** configure the port and model name of an OpenAI-compatible server on the **same device** (e.g., a local llama.cpp server exposing `/v1/chat/completions`). Describe a world and review a validated scene-data proposal before applying it. No LLM weight or cloud API key is included; generation depends on the local model.
+- **World source:** edit portable data JSON, export it and import it. Native Files can preview standalone HTML in an isolated 2D sandbox; arbitrary code cannot access the privileged shell. HTML files are not automatically converted into immersive scenes.
+- **Explore:** play the bundled offline Orb relay, or save HTTPS WebXR destinations and confirm before leaving the world. Independent experiences require a separate WebXR session; auto-return isn't guaranteed.
+- **Map / Performance:** zoomable top-down view of player, environment and authored objects; FPS, draw calls, triangle count and physics status.
+- **Browser, Files, Settings:** all existing 0.5 controls continue to use the native capability bridge.
 
-### Build Instructions
+## Controls
 
-1. Clone the repository.
-2. Open the `ProjectMegaDive` directory in Android Studio.
-3. Ensure your NDK path is configured correctly in `local.properties`.
-4. Drop the Meta OpenXR Mobile SDK headers into `app/src/main/cpp/include` and the `.so` binaries into your `jniLibs` folder.
-5. Uncomment the OpenXR includes and linker flags in `main.cpp` and `CMakeLists.txt`.
-6. Build and deploy to your Quest device via ADB.
+| Input | Action |
+| --- | --- |
+| Left thumbstick | Walk relative to view; scroll browser when pointing at its surface |
+| Thumbstick click | Left/right snap turn; adjustable angle, smooth and deflect-snap modes in Settings |
+| Trigger | Select panel or object; in Create, hold the selected object to grab, optionally both triggers to scale |
+| Right / left grip | Living: activities / settings; Create: editor / commands; release vehicle/equipment first |
+| Face buttons, where exposed | Jump / boost and Create/Living shortcut; controller profiles differ |
+| Desktop | WASD, drag look, Space jump, Q activities, E browser, C Create/Living, Tab dock cycle, Esc hide, R home, [ / ] snap |
+| Touch | Joystick, drag look, tap panel and HUD controls |
 
-*(Note: To test the Home Override functionality, you must sideload the APK and use ADB to set it as the default launcher, or launch it directly via `adb shell am start`.)*
+## Shared API
 
-## 🗺️ Roadmap: The Path Forward
+The trusted shell exposes `window.megadive` (v1.2). World documents and downloaded HTML never receive that object or the native capability token. The runtime, UI, local command parser and AI proposal flow share the same strict schema and catalog.
 
-*   [ ] **Phase 1: OpenXR Boilerplate** - Initialize `xrCreateInstance` and `xrCreateSession`, and establish the render loop.
-*   [ ] **Phase 2: Vulkan TBDR Pipeline** - Implement a Tile-Based Deferred Renderer using Vulkan Subpasses to keep G-Buffers in ultra-fast on-chip SRAM, mitigating thermal throttling.
-*   [ ] **Phase 3: Always-On HUD** - Implement OpenXR Composition Layers (`XrCompositionLayerQuad`) to render the system UI completely independent of the world geometry pass.
-*   [ ] **Phase 4: DSP Voice Interface** - Offload Whisper STT to the Hexagon NPU/DSP to free up primary CPU cores.
+| Namespace | API |
+| --- | --- |
+| activities | list, open, park, running, close, reviewManifest (trusted shell) |
+| scene | list, select, create, update, remove, duplicate |
+| worlds | list, current, create, open, undo, redo, export |
+| player | pose, home, jump |
+| navigate | world, browser, experience |
+| browser | open, navigate |
+| device | status, openSettings |
+| files | open |
+| assets | list, place |
+| storage | get, set (8 KB per world) |
+| events | on, emit (trusted shell event bus) |
+| permissions | list, request |
 
-## 📜 License
+Example trusted shell call: `megadive.scene.update(id, {color:'#e6bc79', scale:[2,2,2]})`. Navigation to arbitrary HTTPS destinations is user-mediated. The Android service provides fixed authenticated APIs for browser frames/input, authorized files, settings, catalog, GLB bytes and local AI. It exposes no arbitrary shell execution to web content. See [Android setup](android/README.md).
 
-MIT License. See `LICENSE` for details.
+## Local architecture
+
+- `activity-core.js` and `activity-ui.js`: data-only package validation, registry, user-reviewed HTTPS transport, native spatial card and board rendering, opening/closing activities.
+- `platform-core.js`: validated scene data, history, storage, commands, capability API.
+- `creator-ui.js`: editor, object wheel, world browser, model library, commands, map, games, AI review.
+- `spatial-runtime.js`, `world-objects.js`, `physical-world.js`: renderer, objects, raycast, character and rigid-body simulation (approximate collider proxies, not triangle mesh collision).
+- `asset-library.js`: self-contained GLB validation, hash-addressed cache, native file storage or IndexedDB.
+- `world.js`: orchestration and authenticated companion transport. Native `PlatformStore.java`: app-private atomic catalog and model cache, local AI relay, isolated HTML lab.
+- Vendored dependencies: Three.js core, GLTFLoader and BufferGeometryUtils, MIT; @dimforge/rapier3d-compat v0.19.3, Apache-2.0. License files in `dist/`.
+
+## Run and test
+
+Serve `dist/` over HTTPS or localhost. The hosted private preview shares the WebXR creation runtime but uses external navigation; embedded browsing and Android access require the APK. Run `node --test tests/*.test.*` (Node.js 22+). Tests cover activity package validation, API payloads, lifecycle, registry persistence, panel geometry, real Three objects and Rapier physics, scene data, malformed imports, command resolution, API scope, panel geometry, and mocked native transport. The desktop renderer and placing/recoloring an object were tested in a live browser in 0.6. In 0.7, the launcher, timer/dismissal, manifest review/installation and a real GitHub API response were verified in the browser. Native platform permissions, device-browser WebXR, controller profiles, HTML lab and local inference await physical-device validation.
+
+Limits for the first release: 18 local worlds, 96 editable objects per world, 48 local model records / 96 MiB native cache, 12 retained edit revisions subject to catalog storage cap. Dynamic runtime poses, collected game state and equipment are session state; world edits are persisted. No online multiplayer, marketplace, automatic arbitrary HTML-to-XR conversion, app launcher or OS shell replacement.

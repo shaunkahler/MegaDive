@@ -1,0 +1,69 @@
+import * as THREE from './three.module.min.js';
+import {makeWorld,disposeWorld} from './world-layout.js';
+import {createObjectLayer} from './world-objects.js';
+import {initializePhysics,PhysicalWorld} from './physical-world.js';
+import {DOCK_HEIGHT,DOCK_GAP,panelRayHit} from './spatial-controls.js';
+export function createSpatialRuntime(canvas,board,dockBoard){
+  const renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'high-performance'});
+  renderer.outputColorSpace=THREE.SRGBColorSpace;
+  renderer.xr.enabled=true;renderer.xr.setFramebufferScaleFactor(.9);
+  const scene=new THREE.Scene(),rig=new THREE.Group(),camera=new THREE.PerspectiveCamera(60,1,.04,240);
+  scene.add(rig);rig.add(camera);camera.position.y=1.68;
+  scene.add(new THREE.HemisphereLight(0xe8f7ff,0x7d886d,2.0));
+  const sun=new THREE.DirectionalLight(0xffe5c4,2.1);sun.position.set(-15,30,12);scene.add(sun);
+  let world=null,panelPose=null,width=0,height=0,physics=null,physicsReady=false,objects=[],assetLoader=null,poses=[],lastTime=0,metrics={fps:0,drawCalls:0,triangles:0,objects:0,physics:'Starting'};
+  const authored=createObjectLayer(scene);
+  const rebuildPhysics=()=>{physics?.dispose();physics=null;if(physicsReady&&world){try{physics=new PhysicalWorld(world.blocks,objects);metrics.physics='Rapier'}catch(e){metrics.physics='Fallback';console.warn(e)}}};
+  initializePhysics().then(ok=>{physicsReady=ok;metrics.physics=ok?'Rapier':'Fallback';rebuildPhysics()});
+
+  const panel=new THREE.Group();scene.add(panel);
+  const texture=c=>{const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.minFilter=THREE.LinearFilter;t.magFilter=THREE.LinearFilter;t.generateMipmaps=false;return t};
+  const surface=texture(board),dock=texture(dockBoard);
+  const mat=(map)=>new THREE.MeshBasicMaterial({map,toneMapped:false,depthTest:false,depthWrite:false});
+  const screen=new THREE.Mesh(new THREE.PlaneGeometry(1,1),mat(surface)),tabs=new THREE.Mesh(new THREE.PlaneGeometry(1,1),mat(dock));
+  const backing=new THREE.Mesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshStandardMaterial({color:0x203c49,roughness:.65,depthTest:false,depthWrite:false}));
+  const dockBacking=new THREE.Mesh(new THREE.BoxGeometry(1,1,1),backing.material);
+  backing.renderOrder=dockBacking.renderOrder=100;screen.renderOrder=tabs.renderOrder=101;panel.add(backing,dockBacking,screen,tabs);screen.position.z=.016;tabs.position.z=.016;
+  const toastCanvas=document.createElement('canvas');toastCanvas.width=960;toastCanvas.height=150;const toastCtx=toastCanvas.getContext('2d'),toastTex=texture(toastCanvas);
+  const toastMesh=new THREE.Mesh(new THREE.PlaneGeometry(2.9,.45),mat(toastTex));scene.add(toastMesh);toastMesh.renderOrder=102;toastMesh.visible=false;let toastUntil=0;
+  const beamMat=new THREE.MeshBasicMaterial({color:0xb1ffe9,toneMapped:false}),beamGeo=new THREE.CylinderGeometry(.003,.003,1,6),pointGeo=new THREE.SphereGeometry(.018,8,6);
+  const beams=Array.from({length:2},()=>{const g=new THREE.Group(),beam=new THREE.Mesh(beamGeo,beamMat),point=new THREE.Mesh(pointGeo,beamMat);g.add(beam,point);scene.add(g);g.visible=false;return {g,beam,point}});
+  // A single independent media surface: allocate GPU resources only when used.
+  let media=null;
+  function clearMedia(){if(!media)return;scene.remove(media.mesh);media.mesh.geometry.dispose();media.mesh.material.dispose();media.texture.dispose();media=null}
+  function setMedia(source,pose,kind){
+    clearMedia();const tex=kind==='video'?new THREE.VideoTexture(source):texture(source);
+    tex.colorSpace=THREE.SRGBColorSpace;tex.minFilter=tex.magFilter=THREE.LinearFilter;tex.generateMipmaps=false;
+    const mesh=new THREE.Mesh(new THREE.PlaneGeometry(1,1),new THREE.MeshBasicMaterial({map:tex,toneMapped:false}));
+    scene.add(mesh);media={mesh,texture:tex,kind,pose};placeMedia(pose);
+  }
+  function placeMedia(p){if(!media)return;media.pose={...p};media.mesh.position.set(p.x,p.y,p.z);media.mesh.rotation.y=p.yaw;media.mesh.scale.set(p.w,p.h,1);media.mesh.visible=p.visible}
+  const a=new THREE.Vector3(),b=new THREE.Vector3(),up=new THREE.Vector3(0,1,0);
+  return {
+    switchWorld(id){if(world){scene.remove(world.group);disposeWorld(world)}world=makeWorld(id);scene.add(world.group);scene.background=new THREE.Color(world.background);scene.fog=new THREE.Fog(world.fog,35,130);authored.clear();objects=[];rebuildPhysics();return world},
+    loadObjects(doc,loader){objects=doc.objects||[];assetLoader=loader;authored.install(objects,loader);scene.background.set(doc.sky);scene.fog.color.set(doc.sky);rebuildPhysics()},
+    selectObject(id){authored.select(id)},hitObject(ray,max){return authored.hit(ray,max)},previewTransform(id,p){authored.transform(id,p)},hideObject(id){authored.hide(id)},showObject(id){authored.show(id)},spinObject(id){authored.toggleSpin(id)},
+    physicsStep(p,dx,dz,dt,opts){if(!physics)return null;const result=physics.step(p,dx,dz,dt,opts);poses=result.poses;return result},
+    jump(flying){if(!physics)return false;physics.jump(flying);return true},
+    toast(text,head,yaw){toastCtx.fillStyle='#102d3a';toastCtx.fillRect(0,0,960,150);toastCtx.fillStyle='#a9efe0';toastCtx.font='600 35px system-ui';toastCtx.textAlign='center';toastCtx.textBaseline='middle';toastCtx.fillText(String(text).slice(0,120),480,75,920);toastTex.needsUpdate=true;toastMesh.position.set(head[0]-Math.sin(yaw)*3,head[1]+.95,head[2]-Math.cos(yaw)*3);toastMesh.rotation.y=yaw;toastMesh.visible=true;toastUntil=performance.now()+4000},
+    metrics(){return {...metrics}},map(){return {bounds:world?.bounds||20,blocks:world?.blocks||[],objects:objects.map(o=>({id:o.id,position:o.position,scale:o.scale,color:o.color}))}},
+    setPanel(p){panelPose={...p};panel.visible=p.visible;tabs.visible=dockBacking.visible=p.dockVisible!==false;panel.position.set(p.x,p.y,p.z);panel.rotation.y=p.yaw;screen.scale.set(p.w,p.h,1);backing.position.z=-.02;backing.scale.set(p.w+.08,p.h+.08,.07);tabs.scale.set(p.w,DOCK_HEIGHT,1);tabs.position.y=-p.h/2-DOCK_GAP-DOCK_HEIGHT/2;dockBacking.position.set(0,tabs.position.y,-.02);dockBacking.scale.set(p.w+.08,DOCK_HEIGHT+.05,.07)},
+    setMedia,placeMedia,clearMedia,markMediaDirty(){if(media?.kind!=='video'&&media)media.texture.needsUpdate=true},
+    markBoardDirty(){surface.needsUpdate=true},markDockDirty(){dock.needsUpdate=true},
+    setLoop(fn){renderer.setAnimationLoop(fn)},
+    async startXR(session,type,space){renderer.xr.setReferenceSpaceType(type);camera.position.set(0,0,0);camera.rotation.set(0,0,0);await renderer.xr.setSession(session);renderer.xr.setReferenceSpace(space)},
+    render(player,baseHeight,isXR,rays=[],time=performance.now()){
+      authored.update(time,poses);toastMesh.visible=isXR&&!panel.visible&&performance.now()<toastUntil;
+      rig.position.set(player.x,(player.y||0)+(isXR?baseHeight:0),player.z);rig.rotation.y=player.yaw;
+      if(!isXR){
+        const w=canvas.clientWidth||1,h=canvas.clientHeight||1;
+        if(w!==width||h!==height){width=w;height=h;renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.6));renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix()}
+        camera.position.set(0,1.68,0);camera.rotation.set(player.pitch,0,0);
+      }
+      beams.forEach(({g,beam,point},i)=>{const r=rays[i];g.visible=!!r;if(!r)return;const candidates=[panelRayHit(panelPose||{},r),panelRayHit(media?.pose||{},r)].filter(Boolean).sort((a,b)=>a.t-b.t),hit=candidates[0],objectHit=authored.hit(r,5),length=hit?hit.t:objectHit?objectHit.t:3.5;a.fromArray(r.o);b.fromArray(r.d);beam.position.copy(a).addScaledVector(b,length/2);beam.quaternion.setFromUnitVectors(up,b);beam.scale.y=length;point.position.copy(a).addScaledVector(b,length)});
+      renderer.render(scene,camera);
+      if(lastTime>0&&time>lastTime){const fps=1000/(time-lastTime);metrics.fps=metrics.fps?metrics.fps*.93+fps*.07:fps}
+      lastTime=time;metrics.drawCalls=renderer.info.render.calls;metrics.triangles=renderer.info.render.triangles;metrics.objects=objects.length;
+    }
+  };
+}
