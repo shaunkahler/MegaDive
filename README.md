@@ -1,17 +1,21 @@
-# MegaDive 0.9.1 — focused game input and background audio
+# MegaDive 0.10.0 — directional menus
 
 MegaDive is a local-first WebXR environment with a built-in creation engine. The Android APK bundles Three.js 0.180.0, Rapier 0.19.3 (WASM), the browser compositor, and the native companion. Built-in worlds and creation tools load without a CDN, Google Cloud, or a backend account.
 
 ## Activities
 
-The world starts with a radial activity launcher. Press **Q** on a keyboard, tap **Activities** in the phone preview, or squeeze the **right grip in Living mode**. Pin up to six shortcuts; All apps includes every system and installed activity. TV, Circuit Run, a countdown timer, private scratchpad, local AI prompt and offline board game demonstrate concurrent spatial activities. Hide (or Q / right grip / Escape) suspends the focused activity rather than deleting it. Running lists open sessions, and Done explicitly closes an activity. A timer continues while another app is focused. The shell caps suspended/foreground activity sessions at four; their state is in-memory.
+Open the menu with **right grip** in Living mode, **Q** on a keyboard, or **Menu** on a phone. Aim in a direction to highlight an icon, then pull the trigger to select it. The invisible sectors extend beyond the icons. Small hand movements near a boundary keep the current choice stable. The center goes back in submenus. Walking dismisses the menu.
+
+On a phone, drag from the center and release in the direction you want. Tap the empty center to dismiss the main menu. On desktop, you can also cycle through choices with the arrow keys or Tab, press Enter to choose, and press Escape to go back.
+
+**More** contains Settings, Timer, app management and up to six pinned shortcuts. Open **More → Running** to resume a parked activity. Hide keeps the activity in memory and Done closes it. Timers keep counting while you do something else. The shell keeps up to four sessions in memory.
 
 Install third-party activities as a `.activity.json` file or HTTPS manifest URL. Review declared endpoint(s), then install; no app code runs inside the shell. The developer's API supplies JSON values and board state, and MegaDive renders interaction and controls. The bundled API example is a real read-only public GitHub integration. See [the Activity SDK developer guide](ACTIVITY-SDK.md) and the manifests and demo backend in `examples/`.
 
 ## Retro Games and SoundCloud
 
-- **Retro Games:** All apps → Retro Games → Choose ROM file. Select your own uncompressed NES, SNES, GB, GBC, GBA, or Genesis ROM (up to 16 MiB). On Android choose the file through the existing granted Files surface and select Import into MegaDive. EmulatorJS 4.2.3/Libretro cores are downloaded only when a game is opened; ROMs, BIOS and cores are not bundled. Play game acquires exclusive input. No remote game catalog. Parking pauses emulation but keeps its in-memory state; close frees the runtime. Export/load matching save states is experimental.
-- **SoundCloud:** All apps → SoundCloud → enter a public track or playlist URL → Load → Play. Audio can continue while the world or another activity is active; reopen the activity to pause, skip, change volume, or stop. Only provider-authorized embedded playback, subject to availability, autoplay and network restrictions; in 2D, Original player exposes the official controls if needed. No account linking or download.
+- **Retro Games:** Games → Retro Games → Choose ROM file. Select your own uncompressed NES, SNES, GB, GBC, GBA, or Genesis ROM (up to 16 MiB). On Android choose the file through the existing granted Files surface and select Import into MegaDive. EmulatorJS 4.2.3/Libretro cores are downloaded only when a game is opened; ROMs, BIOS and cores are not bundled. Play game acquires exclusive input. No remote game catalog. Parking pauses emulation but keeps its in-memory state; close frees the runtime. Export/load matching save states is experimental.
+- **SoundCloud:** Media → SoundCloud → enter a public track or playlist URL → Load → Play. Audio can continue while the world or another activity is active; reopen the activity to pause, skip, change volume, or stop. Only provider-authorized embedded playback, subject to availability, autoplay and network restrictions; in 2D, Original player exposes the official controls if needed. No account linking or download.
 - **Input focus:** VR head tracking remains live. Locomotion, snap-turn, jump, object interaction and world controller shortcuts are gated while the game captures input. Right grip releases the game, pauses it, and returns to the world after sticks/buttons are neutral. Escape/Q or the touch Return control do the same. On desktop a standard mapped gamepad or keyboard works; on mobile a touch gamepad appears.
 
 | Game control | Quest-style controllers | Keyboard |
@@ -29,9 +33,9 @@ Both activities are trusted lazy modules registered through the common activity 
 
 ## TV and arcade
 
-- **TV:** All apps → TV. Choose a local video file or enter a direct HTTPS video URL that supports browser CORS and a device-supported codec. The video appears at a separate position to the right of the activity panel; close the controller with Hide, then open another app. Select the video surface or return to TV to pause, move it near you or stop. A single hardware/browser video decoder and video texture are allocated only on playback. File URLs are in-session only.
+- **TV:** Media → TV screen. Choose a local video file or enter a direct HTTPS video URL that supports browser CORS and a device-supported codec. The video appears at a separate position to the right of the activity panel; close the controller with Hide, then open another app. Select the video surface or return to TV to pause, move it near you or stop. A single hardware/browser video decoder and video texture are allocated only on playback. File URLs are in-session only.
 - **YouTube on Android:** TV → Skateboarding, Retro gaming, YouTube, or paste a YouTube watch/playlist link. This opens the native browser. Start the video, select **Pin TV** at the bottom of the browser, then open another activity. Select the pinned screen for browser controls; TV → Stop screen clears that WebView. This uses the existing single native compositor (up to ~8 frame captures/sec), so opening another web page replaces the pinned browser's content. No scraping, ad removal, YouTube account integration, or proprietary playback bypass. Actual video compatibility, latency, audio and thermal load need device testing.
-- **Circuit Run:** All apps → Circuit Run dynamically imports a small original, offline turn-based arcade puzzle. Collect each charge and reach the exit. Hide preserves the run and Done discards it. This separate original puzzle remains offline and is not Libretro.
+- **Circuit Run:** Games → Circuit Run dynamically imports a small original, offline turn-based arcade puzzle. Collect each charge and reach the exit. Hide preserves the run and Done discards it. This separate original puzzle remains offline and is not Libretro.
 - **Resource policy:** one focused interactive canvas, one independent media surface, four logical activity sessions. Only timers progress while parked; parked network actions are aborted and other games freeze. No untrusted downloaded source code can run in the privileged world. Module code is loaded on demand from the trusted app origin and cached by the browser; arbitrary remote installable native cores are a future step.
 
 
@@ -54,10 +58,10 @@ Both activities are trusted lazy modules registered through the common activity 
 | --- | --- |
 | Left thumbstick | Walk relative to view; scroll browser when pointing at its surface |
 | Thumbstick click | Left/right snap turn; adjustable angle, smooth and deflect-snap modes in Settings |
-| Trigger | Select panel or object; in Create, hold the selected object to grab, optionally both triggers to scale |
-| Right / left grip | Living: activities / settings; Create: editor / commands; release vehicle/equipment first |
+| Trigger | Choose the highlighted direction or select a control or object. In Create, hold the selected object to grab, optionally both triggers to scale |
+| Right / left grip | Menu / Settings in Living mode, Menu / Commands in Create mode. Release vehicle or equipment first. |
 | Face buttons, where exposed | Jump / boost and Create/Living shortcut; controller profiles differ |
-| Desktop | WASD, drag look, Space jump, Q activities, E browser, C Create/Living, Tab dock cycle, Esc hide, R home, [ / ] snap |
+| Desktop | WASD, drag look, Space jump, Q activities, E browser, C Create/Living, Tab cycle choices, Enter select, Esc back or hide, R home, [ / ] snap |
 | Touch | Joystick, drag look, tap panel and HUD controls |
 
 ## Shared API

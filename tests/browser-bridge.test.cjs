@@ -19,7 +19,7 @@ function world(native,canWrite=true,wifiController=true,startMode='address'){
   const window={addEventListener:no,open:(...a)=>opens.push(a)};
   const context=vm.createContext({
     createSpatialRuntime:()=>({switchWorld:id=>({blocks:[],bounds:21,spawn:[0,6],title:id}),setPanel:no,markBoardDirty:no,markDockDirty:no,setLoop:no,render:no,loadObjects:no,selectObject:no,toast:no}),
-    ...core,...activityCore,...activityUI,...modules,...input,...isolated,...widget,createMediaScreen,createCreatorUI,AssetLibrary:class{},
+    ...require('../dist/radial-menu.js'),...core,...activityCore,...activityUI,...modules,...input,...isolated,...widget,createMediaScreen,createCreatorUI,AssetLibrary:class{},
     panelRayHit:()=>null,summonPose:(head,yaw,d)=>({x:head[0]-Math.sin(yaw)*d,y:head[1],z:head[2]-Math.cos(yaw)*d,yaw,visible:true}),
     TurnController:class {reset(){} update(){return 0}},turnAroundHead:no,
     WORLDS:[{id:'coast',title:'The overlook',description:'Coast'},{id:'studio',title:'The studio',description:'Studio'}],
@@ -304,4 +304,33 @@ test('thumb-rest world turn setting and game mapping persist through distinct pr
  const saved=JSON.parse(request.opts.body);
  assert.equal(saved.turnMode,'rest');assert.equal(saved.gameBindings.leftClick,3);assert.equal(saved.gameBindings.rightClick,-1);
  assert.equal(w.run("JSON.parse(localStorage.getItem('megadive-game-bindings')).leftClick"),3);
+});
+
+test('directional menus open activities, hide irrelevant options and resume sessions',()=>{
+ const w=world(false,true,true,'activities');
+ assert.equal(w.run('zone({x:555,y:-600}).id'),'wheel:games');
+ w.run("clickBoard('wheel:games');clickBoard('wheel:back')");
+ assert.equal(w.run('wheel.key'),'home');
+ w.run("clickBoard('wheel:apps');clickBoard('act:open:md.timer')");
+ assert.equal(w.run('wheel'),null);
+ assert(w.run("zones.some(z=>z.id==='act:minutes:5')"));
+ w.run("clickBoard('act:timer-start')");
+ assert(!w.run("zones.some(z=>z.id.startsWith('act:minutes:'))"));
+ w.run("activities.launcher();clickBoard('wheel:apps');clickBoard('wheel:running')");
+ assert(w.run("wheel.items.some(t=>t.id==='act:open:md.timer')"));
+ w.run("locomotion(1,0,0,.01)");
+ assert.equal(w.run('panel.visible'),false);
+ assert.equal(w.run('wheel'),null);
+});
+
+test('browser opens with shortcuts and defers the keyboard until field selection',()=>{
+ const w=world(false,true,true,'activities');
+ w.run("clickBoard('act:open:md.browser')");
+ assert(w.run("zones.some(z=>z.id==='address-keys-field')"));
+ assert(!w.run("zones.some(z=>z.id==='shift')"));
+ w.run("clickBoard('address-keys-field')");
+ assert(w.run("zones.some(z=>z.id==='shift')"));
+ w.run("clickBoard('shift');clickBoard('key:a');clickBoard('address-keys')");
+ assert.equal(w.run('address'),'A');
+ assert(!w.run("zones.some(z=>z.id==='shift')"));
 });

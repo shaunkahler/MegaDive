@@ -1,10 +1,10 @@
-# MegaDive spatial browser — experimental 0.9.1
+# MegaDive spatial browser — experimental 0.10.0
 
 The APK bundles the WebGL/WebXR world. A native foreground service runs the browser engine on a private Android virtual display, serves the bundled world from authenticated IPv4 loopback, composites WebView frames and maps world-space input back to the WebView. The foreground VR interface is separate from the native service. Files and settings never launch external Android activities from the world.
 
 ## First-run setup
 
-1. Build and install the 0.9.1 APK over 0.8, 0.7, 0.6 or 0.5 using the same package (`xr.megadive.browser.v5`) and development signing certificate. Stop any old renderer before testing. If upgrading from earlier builds signed by a different key, the Android package manager may require a fresh install; preserve files first.
+1. Build and install the 0.10.0 APK over 0.9.1, 0.8, 0.7, 0.6 or 0.5 using the same package (`xr.megadive.browser.v5`) and development signing certificate. Stop any old renderer before testing. If upgrading from earlier builds signed by a different key, the Android package manager may require a fresh install; preserve files first.
 2. Open MegaDive once, allow notification and display controls as desired, and choose folders/documents. The picker requests read/write permission; providers and Android can decline write access. The app retains only the grants actually returned by the system.
 3. Optional: for **direct Wi-Fi** control, enable developer mode and authorize ADB on your own device. Use **Copy ADB controller start command** on the native setup screen, then run that private command on your authorized ADB host. (The command contains a random pairing secret, so don't share it.) Use **Check Wi-Fi controller** to verify that the local shell helper answers. If you use wireless ADB, the command can also be run from a paired ADB client on the same phone. The setup may need to be repeated after a device reboot, controller termination, reinstall, or device-specific restrictions. Root is not required.
 4. Select **Finish setup & launch Homeworld**. The world should open in the device browser. On a Quest-compatible browser select Enter VR.
@@ -18,7 +18,7 @@ The APK bundles the WebGL/WebXR world. A native foreground service runs the brow
 
 ## Activity runtime
 
-Right grip in Living mode or the Activities button summons the radial launcher. Hide parks the activity without moving the player; Running resumes it and Done closes it. TV can pin the existing native browser frame surface while other activities are focused. Select the screen to return to controls, or choose TV → Stop screen to clear the browser. Native video compatibility and capture throughput need hardware verification. Install activity manifests through the launcher by URL or authorized file; the APK stores the registry in its existing private catalog. The default HTTPS requests are direct browser CORS requests with credentials omitted, no native bridge token, redirects rejected, and an explicit review step for POST. Public endpoints must allow the shell origin; authenticated third-party API connections are not implemented. The local AI prompt uses the same user-configured loopback model endpoint as the world generator, but sends only the typed prompt (not the scene).
+Use right grip or Menu to open the radial launcher. Aim toward an icon and pull the trigger anywhere in its sector. Hide parks an activity, More → Running resumes it and Done closes it. TV can pin the existing native browser frame surface while other activities are focused. Select the screen to return to controls, or choose TV → Stop screen to clear the browser. Native video compatibility and capture throughput need hardware verification. Install activity manifests through the launcher by URL or authorized file; the APK stores the registry in its existing private catalog. The default HTTPS requests are direct browser CORS requests with credentials omitted, no native bridge token, redirects rejected, and an explicit review step for POST. Public endpoints must allow the shell origin; authenticated third-party API connections are not implemented. The local AI prompt uses the same user-configured loopback model endpoint as the world generator, but sends only the typed prompt (not the scene).
 
 ## Creation platform
 

@@ -8,6 +8,9 @@ export function panelRayHit(p,r){
   if(t<0||t>40)return null;
   const x=((r.o[0]+t*r.d[0]-p.x)*c-(r.o[2]+t*r.d[2]-p.z)*s)/p.w+.5;
   const y=r.o[1]+t*r.d[1]-p.y;
+  // Radial input uses direction on the infinite menu plane, independent
+  // of icon size and the rectangular bounds of the backing texture.
+  if(p.radial)return {x:x*1080,y:(.5-y/p.h)*648,t,dock:false};
   if(x<0||x>1)return null;
   if(Math.abs(y)<=p.h/2)return {x:x*1080,y:(.5-y/p.h)*648,t,dock:false};
   if(p.dockVisible===false)return null;

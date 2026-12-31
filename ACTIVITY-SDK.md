@@ -2,8 +2,8 @@
 An activity is a small spatial experience with a declarative surface and an API contract, not a web page or a privileged JavaScript extension. MegaDive renders the surface in the current world, manages input and lifecycle, and invokes declared HTTPS endpoints after user actions.
 
 ## Quick start
-1. Inside MegaDive 0.8, open **Activities → All apps → API example**.
-2. Review the public GitHub endpoint and install. Find **Three.js stars** in All apps and open it.
+1. Inside MegaDive, open **More → Manage apps → API example**.
+2. Review the public GitHub endpoint and install. Find **Three.js stars** under **More → Installed** and open it.
 3. Select **Fetch star count**. The public API's JSON value appears in the world. Choose Done to dismiss it.
 4. To make your own activity, edit one of the examples in `examples/`, then import the JSON file or select Install URL and enter a public HTTPS URL serving the manifest as JSON. For native Android, file import works through your previously granted folders.
 

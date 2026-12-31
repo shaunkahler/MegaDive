@@ -45,8 +45,8 @@ export function createActivity(api){
  }
  function capture(){
   if(!ready)throw Error('Load a ROM first');
-  api.input.capture(api.owner,mask=>runtime?.send('input',{mask}),()=>{playing=false;runtime?.send('mode',{playing:false});api.update()});
-  playing=true;runtime?.send('mode',{playing:true});update('Game controls active · right grip / Escape to return.');
+  api.input.capture(api.owner,mask=>runtime?.send('input',{mask}),()=>{playing=false;status='Paused';runtime?.send('mode',{playing:false});api.update()});
+  playing=true;runtime?.send('mode',{playing:true});update('Right grip or Esc to pause.');
  }
  return {
   action(cmd,value){
@@ -64,10 +64,19 @@ export function createActivity(api){
    if(cmd==='state'){if(!ready||!value||!value.size||value.size>ROM_LIMIT)throw Error('Invalid state file');const local=runtime;release();return value.arrayBuffer().then(bytes=>{if(ready&&runtime===local)local.send('restore',{bytes},[bytes])})}
   },
   park(){release();configuring=false;selectedControl=''},close(){disposed=true;destroy()},phase(){return playing?'foreground':ready?'suspended':undefined},
+  drawGame(ctx){
+    if(!bitmap){
+      ctx.save();ctx.font='600 32px system-ui';ctx.textAlign='center';ctx.strokeStyle='#10263a';ctx.lineWidth=6;
+      ctx.strokeText('Starting game…',540,324);ctx.fillStyle='#fff';ctx.fillText('Starting game…',540,324);ctx.restore();return
+    }
+    const scale=Math.min(1076/bitmap.width,644/bitmap.height);
+    const w=bitmap.width*scale,h=bitmap.height*scale;
+    ctx.imageSmoothingEnabled=false;ctx.drawImage(bitmap,(1080-w)/2,(648-h)/2,w,h)
+  },
   draw({txt,btn,sub,footer,roundRect,ctx,croppedText}){
    if(configuring&&api.controls){drawControls({txt,btn,sub,footer});return}
    if(ready||bitmap){
-    roundRect(25,90,730,454,12,'#071923','#345561');
+
     if(bitmap){const scale=Math.min(716/bitmap.width,440/bitmap.height);ctx.drawImage(bitmap,390-bitmap.width*scale/2,317-bitmap.height*scale/2,bitmap.width*scale,bitmap.height*scale)}
     else txt('Waiting for game frame…',390,310,27,'#b6d2d0',600,'center');
     croppedText(file?.name||'Game',776,113,270,22,'#e7f8f6',650);
@@ -79,12 +88,12 @@ export function createActivity(api){
     sub('Grip right / Esc',776,528,19);
     footer(status);
    }else{
-    txt('Retro game library',540,158,40,'#e7f8f6',750,'center');
+
     txt('NES · SNES · Game Boy · GBA · Genesis',540,220,26,'#b6d2d0',600,'center');
     btn('module:choose',file?'Choose another ROM':'Choose ROM file',290,280,500,84,true);
     btn('module:controls','Controller setup',290,378,500,64);
     if(file)btn('module:stop','Cancel loading',390,454,300,54);
-    sub('Uses Libretro cores. No games or BIOS are bundled.',95,530,22);footer(status);
+    if(file||status!=='Select your own ROM. Cores load on demand.')footer(status);
    }
   }
  }

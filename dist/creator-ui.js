@@ -2,7 +2,6 @@ import {COLORS,SHAPES,resolveLocalCommand,createObject,clampScale,worldSpec} fro
 const CREATOR_MODES=new Set(['worlds','create','objects','object','transform','assets','command','code','history','map','explore','metrics','ai','candidate']);
 const cut=(x,n)=>String(x??'').length>n?String(x).slice(0,n-1)+'…':String(x??'');
 const clamp=(n,a,b)=>Math.max(a,Math.min(n,b));
-const categories=['Move','Rotate','Size','Color','Motion','Behavior','Object','Back'];
 export function createCreatorUI(catalog,host){
  const state={editing:false,page:0,assetPage:0,worldPage:0,bookmarkPage:0,category:'Move',message:'',zoom:1,aiBusy:false,proposal:null,command:'',assetFilter:'',worldBase:'blank',voice:null,voiceStatus:'',relay:new Set(),mounted:'',equipped:'',score:0};
  const selected=()=>catalog.current.objects.find(o=>o.id===catalog.selected);
@@ -77,11 +76,6 @@ export function createCreatorUI(catalog,host){
    btn('world-prev','Previous',28,537,166,52);btn('world-next','Next',205,537,166,52);
    btn('rename-world','Rename',390,537,205,52);btn('export-world','Export JSON',607,537,238,52);btn('delete-world','Delete',857,537,195,52);
    footer('Private local worlds · '+(state.worldPage+1)+' / '+(max+1));
-  }else if(mode==='create'){
-   top(state.editing?'Create mode':'Living mode');btn(state.editing?'living':'edit',state.editing?'Living mode':'Edit mode',820,15,232,52,true);
-   sub(catalog.current.title+' · '+catalog.current.objects.length+' editable objects',30,117,23);
-   tiles([['objects','Scene objects'],['add-menu','Build shapes'],['assets','Model library'],['command','Voice / commands'],['code','World source'],['history','Undo / history'],['map','Map'],['ai','Local AI'],['metrics','Performance']],158,3,105);
-   footer('Select an object with a trigger; grab again to move it.');
   }else if(mode==='objects'){
    top('Scene objects','create');btn('add-menu','Add',680,15,180,52,true);
    const list=catalog.current.objects,max=Math.max(0,Math.ceil(list.length/7)-1);state.page=clamp(state.page,0,max);
@@ -91,12 +85,7 @@ export function createCreatorUI(catalog,host){
   }else if(mode==='object'){
    const o=selected();top(o?cut(o.name,43):'Build object','objects');
    if(!o){sub('Choose a primitive or interactive prop.',30,111,23);tiles(SHAPES.filter(k=>k!=='model').map(k=>['add:'+k,k[0].toUpperCase()+k.slice(1)]),150,3,84)}
-   else{
-    txt(o.frozen?'Frozen':o.kind+' · '+o.behavior.type,540,120,24,'#b6d2d0',600,'center');
-    const cx=540,cy=350,rx=354,ry=184;
-    categories.forEach((cat,i)=>{const a=-Math.PI/2+i*Math.PI/4;btn('category:'+cat,cat,Math.round(cx+rx*Math.cos(a)-116),Math.round(cy+ry*Math.sin(a)-35),232,70,cat==='Object')});
-    roundRect(396,277,288,146,20,'#162e39','#6b9297');roundRect(514,293,52,42,8,o.color);txt(cut(o.name,19),540,363,24,'#e7f8f6',700,'center');txt(o.scale.map(v=>v.toFixed(1)).join(' × ')+' m',540,395,19,'#b6d2d0',500,'center');
-   }footer();
+   footer();
   }else if(mode==='transform'){
    const o=selected();top(state.category,'object');if(!o){sub('Select an object first.',30,165);return true}
    const cat=state.category;sub(cut(o.name,45),30,117,24);

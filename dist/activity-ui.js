@@ -186,18 +186,7 @@ export function createActivityUI(catalog,host){
     zone('act:cell:'+i,xx,yy,sz,sz)
    }
   }
-  if(mode==='activities'){
-   head('Activities','close');btn('running','Running · '+running().length,640,15,230,52);
-   const pins=registry.state.pinned.map(id=>registry.get(id)).filter(Boolean);
-   const center=[540,344],rx=335,ry=184;
-   for(let i=0;i<6;i++){
-    const app=pins[i],a=-Math.PI/2+i*Math.PI/3,x=Math.round(center[0]+Math.cos(a)*rx-112),y=Math.round(center[1]+Math.sin(a)*ry-44);
-    if(app){roundRect(x,y,224,88,22,'#234654','#52787f');txt(symbols[app.icon]||symbols.app,x+37,y+44,36,'#a9efe0',700,'center');croppedText(cut(app.name,18),x+62,y+44,153,23,'#e7f8f6',700);zone('act:open:'+app.id,x,y,224,88)}
-    else{btn('library','Add shortcut',x,y,224,88)}
-   }
-   roundRect(412,281,256,126,42,'#a9efe0','#d3fff0');txt('All apps',540,329,32,'#163c49',750,'center');txt('Manage shortcuts',540,369,19,'#315c60',600,'center');zone('act:library',412,281,256,126);
-   footer('Choose an activity. Running restores your suspended apps.');
-  }else if(mode==='activity-running'){
+  if(mode==='activity-running'){
    head('Running activities');
    const entries=running();
    if(!entries.length)txt('No active sessions',540,300,32,'#b6d2d0',650,'center');
@@ -233,37 +222,47 @@ export function createActivityUI(catalog,host){
    btn('request-cancel','Cancel',28,505,502,70);btn('request-send','Send to service',550,505,502,70,true);footer('This request goes to the activity developer’s service.');
   }else if(mode==='activity'){
    if(!active){head('Activity unavailable');btn('launcher','Open launcher',350,260,380,75,true);return true}
-   const app=active.app;head(app.surface?.title||app.name,'close');btn('park','Hide',706,15,165,52);
+   const app=active.app;
+   if(!['md.timer','md.grid','md.arcade','md.prompt','md.notes'].includes(app.id))croppedText(app.surface?.title||app.name,30,40,658,30,'#f3fffc',700);
+   btn('park','Hide',756,12,140,56);btn('close','Done',908,12,144,56);
    if(host.modules?.has(app.id)){host.modules.draw(app.id,{txt,btn,sub,footer,roundRect,ctx,croppedText,output});return true}
    if(app.id==='md.timer'){
-    txt(timerText(),540,242,126,'#e7f8f6',650,'center');
-    [1,5,10,25].forEach((n,i)=>btn('minutes:'+n,n+' min',28+i*258,355,244,66,active.seconds===n*60));
-    btn('timer-start',active.end?'Pause':'Start',28,458,655,90,true);btn('timer-reset','Reset',700,458,352,90);footer(active.output||'Hide keeps the timer running. Done closes it.');
+    txt(timerText(),540,265,124,'#ffffff',650,'center');
+    if(!active.end)[1,5,10,25].forEach((n,i)=>btn('minutes:'+n,n+' min',216+i*164,355,152,61,active.seconds===n*60));
+    const y=active.end?355:432;
+    btn('timer-start',active.end?'Pause':'Start',290,y,298,72,true);btn('timer-reset','Reset',602,y,185,72);
+    if(active.output||message)footer(active.output)
    }else if(app.id==='md.notes'){
-    output(active.fields.note||'Your private note',28,107,1024,370,73,31);
-    btn('field:note','Edit note',28,544,730,64,true);btn('clear-note','Clear',775,544,277,64);footer('Saved locally · No network access.');
+    if(active.fields.note)output(active.fields.note,98,112,884,316,63,31);
+    btn('field:note',active.fields.note?'Edit note':'Write a note',236,active.fields.note?495:279,active.fields.note?400:608,75,true);
+    if(active.fields.note)btn('clear-note','Clear',652,495,184,75);
+    if(message)footer()
    }else if(app.id==='md.prompt'){
-    btn('field:prompt',cut(active.fields.prompt||'What would you like to ask?',65),28,106,1024,79);
-    output(active.output||'Answer appears here.',28,205,1024,272,76,29);
-    btn('ask',active.busy?'Thinking…':'Ask local AI',28,544,640,62,true);btn(active.busy?'cancel-request':'configure-ai',active.busy?'Stop':'Configure',684,544,368,62);
-    footer(host.native?(catalog.state.settings.aiPort?'Local model · '+catalog.state.settings.aiModel:'Configure your local model'):'Requires the Android APK and a local model server.');
+    const y=active.output?106:254;
+    btn('field:prompt',cut(active.fields.prompt||'Ask your local AI…',57),70,y,740,74);
+    btn('ask',active.busy?'Thinking…':'Ask',825,y,182,74,true);
+    if(active.output)output(active.output,70,205,937,278,68,29);
+    if(host.native)btn(active.busy?'cancel-request':'configure-ai',active.busy?'Stop':'Configure',410,active.output?548:y+99,260,58);
+    if(!host.native||message)footer(host.native?'':'Local AI requires the Android companion.')
    }else if(app.id==='md.tv'){
     const tv=host.media?.status()||{kind:'',message:'TV unavailable'};
-    sub(tv.kind?'Screen: '+tv.kind:'Play a local video or direct HTTPS video.',28,112,25);
-    btn('tv:url',cut(active.fields.url||(host.native?'Enter video or YouTube link':'Enter direct video URL'),56),28,156,770,66);
-    btn('tv:play','Play',816,156,236,66,true);
-    btn('tv:file','Choose video file',28,245,502,64);
-    btn('tv:place','Move screen here',550,245,502,64);
-    if(host.native){btn('tv:skate','Skateboarding',28,329,325,64);btn('tv:retro','Retro gaming',365,329,325,64);btn('tv:youtube','YouTube',702,329,350,64)}
-    else sub('YouTube spatial playback requires the native browser.',28,365,23);
-    btn('tv:toggle',tv.kind==='browser'?'Browser controls':tv.paused?'Resume':'Pause',28,450,502,70);btn('tv:stop','Stop screen',550,450,502,70);
-    footer(tv.message||'Hide to keep your screen playing while you use other activities.');
+    if(tv.kind){
+      btn('tv:toggle',tv.kind==='browser'?'Browser controls':tv.paused?'Resume':'Pause',165,245,290,72,true);
+      btn('tv:place','Move here',467,245,218,72);btn('tv:stop','Stop',697,245,218,72)
+    }
+    const y=tv.kind?365:224;
+    btn('tv:url',cut(active.fields.url||(host.native?'Video or YouTube link':'Direct video link'),48),95,y,704,70);
+    btn('tv:play','Play',812,y,173,70,true);
+    if(host.native){
+      ['file','skate','retro','youtube'].forEach((op,i)=>btn('tv:'+op,['Local file','Skateboarding','Retro gaming','YouTube'][i],95+226*i,y+86,213,60))
+    }else btn('tv:file','Choose video file',365,y+86,350,60);
+    if(tv.message||message)footer(tv.message);
    }else if(app.id==='md.arcade'){
     if(!active.module){txt(active.moduleLoading?'Loading arcade module…':active.output||'Module unavailable',540,280,30,'#e7f8f6',650,'center');if(!active.moduleLoading)btn('arcade-retry','Retry',380,400,320,70,true)}
     else{const g=active.module.snapshot();boardCells(g.rows,g.cols,g.cells,[]);txt(g.done?'Circuit complete!':'Circuit Run',804,160,34,'#a9efe0',700,'center');sub('Collect all ✦, then reach ◎.',555,217,24);sub('Tap an adjacent tile to move.',555,257,23);sub('Charges remaining: '+g.left,555,311,25);sub('Moves: '+g.moves,555,352,25);btn('arcade-retry','New run',555,460,485,80,true)}
     footer('Hide suspends this game; resume from Running.');
    }else if(app.id==='md.grid'){
-    boardCells(3,3,active.cells,[]);txt(active.output||active.turn+' to move',804,222,36,'#a9efe0',750,'center');sub('Two players · offline',565,273,23);btn('reset-grid','New game',565,380,487,80,true);footer('Hide suspends the game. Done ends it.');
+    boardCells(3,3,active.cells,[]);txt(active.output||active.turn+' to move',804,222,36,'#a9efe0',750,'center');btn('reset-grid','New game',565,380,487,80,true);footer('Hide suspends the game. Done ends it.');
    }else if(app.surface?.layout==='board'){
     const s=app.surface,b=s.board;boardCells(b.rows,b.cols,active.cells,active.selected);
     let y=113; if(s.fields[0]){field(s.fields[0],555,130,497);y=206}

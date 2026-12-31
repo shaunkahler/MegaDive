@@ -19,15 +19,14 @@ export function createSpatialRuntime(canvas,board,dockBoard){
   const panel=new THREE.Group();scene.add(panel);
   const texture=c=>{const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.minFilter=THREE.LinearFilter;t.magFilter=THREE.LinearFilter;t.generateMipmaps=false;return t};
   const surface=texture(board),dock=texture(dockBoard);
-  const mat=(map)=>new THREE.MeshBasicMaterial({map,toneMapped:false,depthTest:false,depthWrite:false});
+  const mat=(map)=>new THREE.MeshBasicMaterial({map,transparent:true,toneMapped:false,depthTest:false,depthWrite:false});
   const screen=new THREE.Mesh(new THREE.PlaneGeometry(1,1),mat(surface)),tabs=new THREE.Mesh(new THREE.PlaneGeometry(1,1),mat(dock));
-  const backing=new THREE.Mesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshStandardMaterial({color:0x203c49,roughness:.65,depthTest:false,depthWrite:false}));
-  const dockBacking=new THREE.Mesh(new THREE.BoxGeometry(1,1,1),backing.material);
-  backing.renderOrder=dockBacking.renderOrder=100;screen.renderOrder=tabs.renderOrder=101;panel.add(backing,dockBacking,screen,tabs);screen.position.z=.016;tabs.position.z=.016;
+  screen.renderOrder=tabs.renderOrder=101;panel.add(screen,tabs);
   const toastCanvas=document.createElement('canvas');toastCanvas.width=960;toastCanvas.height=150;const toastCtx=toastCanvas.getContext('2d'),toastTex=texture(toastCanvas);
   const toastMesh=new THREE.Mesh(new THREE.PlaneGeometry(2.9,.45),mat(toastTex));scene.add(toastMesh);toastMesh.renderOrder=102;toastMesh.visible=false;let toastUntil=0;
   const beamMat=new THREE.MeshBasicMaterial({color:0xb1ffe9,toneMapped:false}),beamGeo=new THREE.CylinderGeometry(.003,.003,1,6),pointGeo=new THREE.SphereGeometry(.018,8,6);
-  const beams=Array.from({length:2},()=>{const g=new THREE.Group(),beam=new THREE.Mesh(beamGeo,beamMat),point=new THREE.Mesh(pointGeo,beamMat);g.add(beam,point);scene.add(g);g.visible=false;return {g,beam,point}});
+  beamMat.transparent=true;beamMat.depthTest=false;beamMat.depthWrite=false;
+  const beams=Array.from({length:2},()=>{const g=new THREE.Group(),beam=new THREE.Mesh(beamGeo,beamMat),point=new THREE.Mesh(pointGeo,beamMat);beam.renderOrder=102;point.renderOrder=103;g.add(beam,point);scene.add(g);g.visible=false;return {g,beam,point}});
   // A single independent media surface: allocate GPU resources only when used.
   let media=null;
   function clearMedia(){if(!media)return;scene.remove(media.mesh);media.mesh.geometry.dispose();media.mesh.material.dispose();media.texture.dispose();media=null}
@@ -45,9 +44,13 @@ export function createSpatialRuntime(canvas,board,dockBoard){
     selectObject(id){authored.select(id)},hitObject(ray,max){return authored.hit(ray,max)},previewTransform(id,p){authored.transform(id,p)},hideObject(id){authored.hide(id)},showObject(id){authored.show(id)},spinObject(id){authored.toggleSpin(id)},
     physicsStep(p,dx,dz,dt,opts){if(!physics)return null;const result=physics.step(p,dx,dz,dt,opts);poses=result.poses;return result},
     jump(flying){if(!physics)return false;physics.jump(flying);return true},
-    toast(text,head,yaw){toastCtx.fillStyle='#102d3a';toastCtx.fillRect(0,0,960,150);toastCtx.fillStyle='#a9efe0';toastCtx.font='600 35px system-ui';toastCtx.textAlign='center';toastCtx.textBaseline='middle';toastCtx.fillText(String(text).slice(0,120),480,75,920);toastTex.needsUpdate=true;toastMesh.position.set(head[0]-Math.sin(yaw)*3,head[1]+.95,head[2]-Math.cos(yaw)*3);toastMesh.rotation.y=yaw;toastMesh.visible=true;toastUntil=performance.now()+4000},
+    toast(text,head,yaw){toastCtx.clearRect(0,0,960,150);toastCtx.strokeStyle='#0c1f33';toastCtx.lineJoin='round';toastCtx.lineWidth=7;toastCtx.fillStyle='#fff';toastCtx.font='600 35px system-ui';toastCtx.textAlign='center';toastCtx.textBaseline='middle';toastCtx.strokeText(String(text).slice(0,120),480,75,920);toastCtx.fillText(String(text).slice(0,120),480,75,920);toastTex.needsUpdate=true;toastMesh.position.set(head[0]-Math.sin(yaw)*3,head[1]+.95,head[2]-Math.cos(yaw)*3);toastMesh.rotation.y=yaw;toastMesh.visible=true;toastUntil=performance.now()+4000},
     metrics(){return {...metrics}},map(){return {bounds:world?.bounds||20,blocks:world?.blocks||[],objects:objects.map(o=>({id:o.id,position:o.position,scale:o.scale,color:o.color}))}},
-    setPanel(p){panelPose={...p};panel.visible=p.visible;tabs.visible=dockBacking.visible=p.dockVisible!==false;panel.position.set(p.x,p.y,p.z);panel.rotation.y=p.yaw;screen.scale.set(p.w,p.h,1);backing.position.z=-.02;backing.scale.set(p.w+.08,p.h+.08,.07);tabs.scale.set(p.w,DOCK_HEIGHT,1);tabs.position.y=-p.h/2-DOCK_GAP-DOCK_HEIGHT/2;dockBacking.position.set(0,tabs.position.y,-.02);dockBacking.scale.set(p.w+.08,DOCK_HEIGHT+.05,.07)},
+    setPanel(p){
+      panelPose={...p};panel.visible=p.visible;tabs.visible=p.dockVisible!==false;
+      panel.position.set(p.x,p.y,p.z);panel.rotation.y=p.yaw;screen.scale.set(p.w,p.h,1);
+      tabs.scale.set(p.w,DOCK_HEIGHT,1);tabs.position.y=-p.h/2-DOCK_GAP-DOCK_HEIGHT/2;
+    },
     setMedia,placeMedia,clearMedia,markMediaDirty(){if(media?.kind!=='video'&&media)media.texture.needsUpdate=true},
     markBoardDirty(){surface.needsUpdate=true},markDockDirty(){dock.needsUpdate=true},
     setLoop(fn){renderer.setAnimationLoop(fn)},

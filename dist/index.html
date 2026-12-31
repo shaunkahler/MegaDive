@@ -4,17 +4,27 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0c202c"><meta name="description" content="A local-first programmable spatial browser.">
 <title>MegaDive | Homeworld</title>
-<link rel="stylesheet" href="style.css?v=10">
+<link rel="stylesheet" href="style.css?v=11">
 <link rel="manifest" href="manifest.webmanifest">
 </head>
 <body>
-<canvas id="world" aria-label="Interactive MegaDive homeworld"></canvas>
+<canvas id="world" tabindex="0" aria-label="MegaDive. Q opens or closes the menu. Arrow keys highlight, Enter selects, Escape goes back. WASD walks."></canvas>
 <div id="hud">
-  <header><div class="wordmark"><span class="mark">M</span><span>MEGADIVE<small>SPATIAL BROWSER</small></span></div><button id="vr" class="primary">Enter VR</button></header>
+  <header>
+    <div class="wordmark"><span class="mark" aria-hidden="true"></span>MegaDive</div>
+    <button id="vr" class="primary">Enter VR</button>
+  </header>
   <div class="center"><div id="reticle"></div><div id="prompt"></div></div>
-  <div class="lower"><div class="location"><small>HOMEWORLD</small><strong id="area">The overlook</strong></div><div class="actions"><button id="activities-button" class="primary">Activities</button><button id="browser">Browser</button><button id="worlds-button">Worlds</button><button id="create-mode">Create</button><button id="tools">Settings</button><button id="reset" aria-label="Return to spawn">Return home</button></div></div>
-  <div class="hint"><span id="support">Checking immersive support…</span><span class="keys">WASD / drag look · Q activities · Space jump · C create</span></div>
-  <div class="touch" aria-label="Touch controls"><div class="joystick-wrap"><div id="joystick" role="group" aria-label="Drag to walk"><div id="stick" aria-hidden="true"></div></div><small>Walk</small></div><div class="tap-hint">Drag world to look<br>Tap panel keys</div><button id="jump-button" aria-label="Jump or jetpack boost">Jump</button><button id="select" aria-label="Select the object under the crosshair">Select</button></div>
+  <div class="touch" aria-label="Touch controls">
+    <div id="joystick" role="group" aria-label="Drag to walk"><div id="stick" aria-hidden="true"></div></div>
+    <button id="jump-button" aria-label="Jump or jetpack boost">Jump</button><button id="select">Select</button>
+  </div>
+  <div class="lower">
+    <span id="area">The overlook</span>
+    <button id="activities-button" aria-keyshortcuts="Q">Menu</button>
+  </div>
+  <span id="support" role="status"></span>
+  <span id="menu-focus" class="sr-only" aria-live="polite"></span>
 </div>
 
 <section id="launch" hidden aria-label="Open website">
@@ -32,5 +42,5 @@
 </div>
 <input id="video-file" type="file" accept="video/*" hidden>
 <div id="fatal" hidden><h1>3D rendering unavailable</h1><p>Open MegaDive in a WebGL 2 capable browser, such as Quest Browser.</p></div>
-<script type="module" src="world.js?v=13"></script>
+<script type="module" src="world.js?v=14"></script>
 </body></html>
