@@ -88,8 +88,8 @@ final class FileAccess {
     byte[] importBytes(String id)throws Exception{
         Entry e=entry(id);if(e.dir())throw new IOException("Select a file");
         String n=e.name.toLowerCase(java.util.Locale.ROOT);
-        int max=n.endsWith(".glb")?PlatformStore.MAX_MODEL:n.endsWith(".json")||n.endsWith(".html")?240000:0;
-        if(max==0)throw new IOException("Choose a GLB, JSON world, or HTML file");
+        int max=n.endsWith(".glb")?PlatformStore.MAX_MODEL:n.endsWith(".json")||n.endsWith(".html")?240000:n.matches(".+\\.(nes|sfc|smc|gb|gbc|gba|md|gen|smd|state)$")?16*1024*1024:0;
+        if(max==0)throw new IOException("Choose a GLB, JSON world, HTML, ROM or save state file");
         try(InputStream in=resolver.openInputStream(e.uri)){return PlatformStore.read(in,max);}
     }
     byte[] preview(String id)throws Exception{

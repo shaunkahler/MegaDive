@@ -1,0 +1,41 @@
+// Allowlisted, trusted activity adapters. Installed third-party JSON manifests cannot
+// request executable modules, sandbox access or controller capture.
+const loaders=Object.freeze({
+ 'md.retro':()=>import('./retro-activity.js'),
+ 'md.soundcloud':()=>import('./soundcloud-activity.js')
+});
+export class ActivityModules {
+ constructor(host,load=loaders){this.host=host;this.loaders=load;this.entries=new Map()}
+ has(id){return Object.hasOwn(this.loaders,id)}
+ get(id){return this.entries.get(id)}
+ open(id){
+  if(!this.has(id))return false;
+  let entry=this.get(id);if(entry){entry.foreground=true;entry.module?.focus?.();return true}
+  entry={foreground:true,module:null,error:'',closed:false};this.entries.set(id,entry);
+  entry.ready=Promise.resolve().then(()=>this.loaders[id]()).then(({createActivity})=>{
+   if(entry.closed)return;
+   const api={...this.host,owner:id,update:()=>{if(!entry.closed&&entry.foreground)this.host.update()}};
+   entry.module=createActivity(api);if(entry.foreground)entry.module.focus?.();else entry.module.park?.();api.update();
+  }).catch(e=>{if(!entry.closed){entry.error=String(e.message||e);if(entry.foreground)this.host.update()}});
+  return true
+ }
+ park(id){const e=this.get(id);if(e){e.foreground=false;e.module?.park?.()}}
+ close(id){const e=this.get(id);if(e){e.closed=true;this.entries.delete(id);e.module?.close?.()}}
+ async action(id,command,value){
+  const entry=this.get(id);if(!entry)throw Error('Open the activity first');
+  await entry.ready;if(entry.closed||this.get(id)!==entry)return;
+  if(!entry.module)throw Error(entry.error||'Module unavailable');
+  if(!entry.foreground)throw Error('Focus the activity first');
+  return entry.module.action(command,value)
+ }
+ // The caller can perform a user-gesture-sensitive action immediately after load.
+ immediate(id,command,value){
+  const e=this.get(id);if(e?.module&&e.foreground)return e.module.action(command,value);
+  return this.action(id,command,value)
+ }
+ phase(id){return this.get(id)?.module?.phase?.()}
+ draw(id,p){const e=this.get(id);if(e?.module)e.module.draw(p);else{
+  p.txt(e?.error?'Module unavailable':'Loading activity…',540,280,30,'#e7f8f6',650,'center');
+  p.footer(e?.error||'The module is loaded only when opened.');
+ }}
+}

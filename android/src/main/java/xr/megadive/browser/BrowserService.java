@@ -344,13 +344,20 @@ public final class BrowserService extends Service {
             }
             if(!method.equals("GET")){reply(out,405,"text/plain",new byte[0],null);return;}
             String asset=path.equals("/")?"index.html":path.substring(1);
-            if(!Arrays.asList("index.html","world.js","style.css","manifest.webmanifest","spatial-runtime.js","spatial-controls.js","world-layout.js","three.module.min.js","three.core.min.js","three.LICENSE.txt","platform-core.js","asset-library.js","world-objects.js","physical-world.js","rapier.mjs","rapier.LICENSE.txt","GLTFLoader.js","BufferGeometryUtils.js","creator-ui.js","activity-core.js","activity-ui.js","activity-sessions.js","arcade-circuit.js","media-screen.js","github-stars.activity.json","html-preview.js").contains(asset)){
+            if(!Arrays.asList("index.html","world.js","style.css","manifest.webmanifest","spatial-runtime.js","spatial-controls.js","world-layout.js","three.module.min.js","three.core.min.js","three.LICENSE.txt","platform-core.js","asset-library.js","world-objects.js","physical-world.js","rapier.mjs","rapier.LICENSE.txt","GLTFLoader.js","BufferGeometryUtils.js","creator-ui.js","activity-core.js","activity-ui.js","activity-sessions.js","arcade-circuit.js","media-screen.js","activity-modules.js","isolated-runtime.js","input-router.js","retro-activity.js","retro-frame.html","retro-frame.js","soundcloud-activity.js","soundcloud-widget.js","github-stars.activity.json","html-preview.js").contains(asset)){
                 reply(out,404,"text/plain",new byte[0],null);return;
             }
             String type=asset.endsWith(".html")?"text/html; charset=utf-8":(asset.endsWith(".js")||asset.endsWith(".mjs"))?"application/javascript; charset=utf-8":asset.endsWith(".css")?"text/css; charset=utf-8":"application/manifest+json";
             try(InputStream data=getAssets().open(asset)){
                 ByteArrayOutputStream buffer=new ByteArrayOutputStream();byte[] b=new byte[8192];int n;while((n=data.read(b))>=0)buffer.write(b,0,n);
-                reply(out,200,type,buffer.toByteArray(),(asset.equals("three.module.min.js")||asset.equals("three.core.min.js")?"Access-Control-Allow-Origin: *\r\n":"")+"Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self' https:; media-src 'self' https: blob:; frame-ancestors 'none'; object-src 'none'; frame-src 'self' blob:; base-uri 'none'\r\n");
+                if(asset.equals("retro-frame.html")){
+                    // Child-only CSP, matching the frame's explicit meta policy. The
+                    // opaque sandbox can neither read the parent nor use the local API.
+                    String vendor="https://cdn.emulatorjs.org";
+                    String child="Content-Security-Policy: sandbox allow-scripts; frame-ancestors 'self'; default-src 'none'; script-src 'self' "+vendor+" blob: 'wasm-unsafe-eval' 'unsafe-eval'"+"; style-src 'unsafe-inline' "+vendor+"; connect-src "+vendor+" blob:; img-src data: blob: "+vendor+"; worker-src blob:; media-src blob:; frame-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'\r\nPermissions-Policy: camera=(), microphone=(), geolocation=(), xr-spatial-tracking=(), payment=(), clipboard-read=(), clipboard-write=()\r\n";
+                    reply(out,200,type,buffer.toByteArray(),child);return;
+                }
+                reply(out,200,type,buffer.toByteArray(),(asset.equals("three.module.min.js")||asset.equals("three.core.min.js")?"Access-Control-Allow-Origin: *\r\n":"")+"Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self' https:; media-src 'self' https: blob:; frame-ancestors 'none'; object-src 'none'; frame-src 'self' blob: https://w.soundcloud.com; base-uri 'none'\r\n");
             }
         }catch(Exception e){android.util.Log.d("MegaDive","Local HTTP request ended",e);}
     }

@@ -13,18 +13,20 @@ export function createActivityUI(catalog,host){
  let active=null,pending=null,removeId='',request=null,abort=null,serial=0,libraryPage=0,reviewPage=0,message='',lastTick=-1;
  function note(s){message=String(s);host.notify?.(message);host.draw()}
  function clearFocus(){
+  host.modules?.park(active?.app.id);
   serial++;abort?.abort();abort=null;
   if(active?.busy){active.busy=false;active.output='Request stopped when activity lost focus.'}
   sessions.park();active=null;request=null;pending=null;removeId='';message='';lastTick=-1
  }
  function close(id=active?.app.id){
   if(!id||id===active?.app.id)clearFocus();
-  if(id==='md.tv')host.media?.stop();if(id)sessions.close(id)
+  if(id==='md.tv')host.media?.stop();if(id){host.modules?.close(id);sessions.close(id)}
  }
  function park(){clearFocus()}
  function running(){
   const list=sessions.list(),m=host.media?.status();
   if(m?.kind){const current=list.find(x=>x.id==='md.tv');if(current){if(current.phase!=='foreground')current.phase=m.paused?'suspended':'background'}else list.push({id:'md.tv',name:'TV screen',phase:m.paused?'suspended':'background'})}
+  for(const app of list){const phase=host.modules?.phase(app.id);if(phase&&app.phase!=='foreground')app.phase=phase}
   return list
  }
  function launcher(){park();host.summon('activities')}
@@ -40,6 +42,7 @@ export function createActivityUI(catalog,host){
    if(id==='md.grid')state.cells=Array(9).fill('');
    return state
   });
+  if(host.modules?.has(id))host.modules.open(id);
   if(id==='md.arcade'&&!active.module&&!active.moduleLoading)loadArcade(active);
   host.summon('activity');return true
  }
@@ -62,6 +65,7 @@ export function createActivityUI(catalog,host){
  function editorSubmit(e){
   if(e.kind!=='activityField')return false;
   if(!active||active.app.id!==e.data.appId)throw Error('Activity closed');
+  if(host.modules?.has(active.app.id)){const r=host.modules.immediate(active.app.id,'edit:'+e.data.key,e.value);Promise.resolve(r).catch(err=>note(err.message));return true}
   const key=e.data.key,field=active.app.surface?.fields.find(f=>f.id===key);
   const max=field?.maxLength??2000;if(typeof e.value!=='string'||e.value.length>max)throw Error('Input too long');
   if(!field&&!['note','prompt','url'].includes(key))throw Error('Unknown activity input');
@@ -119,6 +123,7 @@ export function createActivityUI(catalog,host){
    if(a==='review-prev'){reviewPage=Math.max(0,reviewPage-1);host.draw();return true}
    if(a==='install'){if(!pending||reviewPage!==pending.endpoints.length-1)throw Error('Review all endpoints first');sessions.close(pending.id);const app=registry.install(pending);pending=null;host.summon('activity-library');note('Installed '+app.name);return true}
    if(!active)return true;
+   if(a.startsWith('module:')&&host.modules?.has(active.app.id)){const r=host.modules.immediate(active.app.id,a.slice(7));Promise.resolve(r).catch(e=>note(e.message));return true}
    if(a.startsWith('tv:')&&active.app.id==='md.tv'){
     const op=a.slice(3);
     if(op==='url')host.edit('activityField',{appId:active.app.id,key:'url',label:'Video HTTPS URL',max:2000},active.fields.url||'');
@@ -229,6 +234,7 @@ export function createActivityUI(catalog,host){
   }else if(mode==='activity'){
    if(!active){head('Activity unavailable');btn('launcher','Open launcher',350,260,380,75,true);return true}
    const app=active.app;head(app.surface?.title||app.name,'close');btn('park','Hide',706,15,165,52);
+   if(host.modules?.has(app.id)){host.modules.draw(app.id,{txt,btn,sub,footer,roundRect,ctx,croppedText,output});return true}
    if(app.id==='md.timer'){
     txt(timerText(),540,242,126,'#e7f8f6',650,'center');
     [1,5,10,25].forEach((n,i)=>btn('minutes:'+n,n+' min',28+i*258,355,244,66,active.seconds===n*60));

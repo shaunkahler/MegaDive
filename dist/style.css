@@ -47,3 +47,15 @@ body.immersive #hud{display:none}
 .immersive #platform-status,.immersive #metrics-overlay{display:none}
 #jump-button{position:absolute;right:78px;bottom:8px;border-radius:50%;width:54px;height:54px;padding:6px;background:#123240cf;font-size:13px}
 @media(max-width:560px){.actions{max-width:215px;gap:5px}.actions button{padding:8px 9px}.lower{align-items:end}#platform-status{top:70px;font-size:13px;max-width:95vw}.hint .keys{display:none}}
+
+/* Vendor runtimes are opaque and isolated, with dimensions that keep their
+   canvases and audio active without putting another UI over the world. */
+.module-frame{position:fixed;left:0;top:0;width:640px;height:480px;border:0;opacity:0;pointer-events:none;z-index:-1}
+.module-frame.module-frame-visible{left:50%;top:auto;bottom:16px;transform:translateX(-50%);width:min(480px,94vw);height:166px;opacity:1;pointer-events:auto;z-index:24;border:1px solid #a9efe0;border-radius:12px}
+body.immersive .module-frame-visible{opacity:0;pointer-events:none;z-index:-1}
+#retro-pad{position:fixed;bottom:12px;left:12px;right:12px;display:flex;align-items:flex-end;justify-content:space-between;gap:8px;pointer-events:none;z-index:6;touch-action:none}
+#retro-pad[hidden],body.immersive #retro-pad{display:none}
+#retro-pad button{pointer-events:auto;touch-action:none;user-select:none;padding:10px;min-height:44px;min-width:44px}
+.retro-direction,.retro-buttons{display:grid;grid-template-columns:repeat(2,minmax(44px,1fr));gap:5px}.retro-center{display:flex;flex-wrap:wrap;max-width:200px;justify-content:center;gap:5px}
+body.game-focus #hud .touch,body.game-focus #hud .lower,body.game-focus #hud .hint{visibility:hidden}
+@media(max-width:480px){#retro-pad{gap:4px;left:5px;right:5px}#retro-pad button{min-height:38px;min-width:38px;padding:5px;font-size:12px}.retro-direction,.retro-buttons{grid-template-columns:repeat(2,minmax(38px,1fr))}.retro-center{max-width:120px}}

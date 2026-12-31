@@ -1,4 +1,4 @@
-# MegaDive 0.8 — concurrent spatial activities
+# MegaDive 0.9 — focused game input and background audio
 
 MegaDive is a local-first WebXR environment with a built-in creation engine. The Android APK bundles Three.js 0.180.0, Rapier 0.19.3 (WASM), the browser compositor, and the native companion. Built-in worlds and creation tools load without a CDN, Google Cloud, or a backend account.
 
@@ -8,11 +8,28 @@ The world starts with a radial activity launcher. Press **Q** on a keyboard, tap
 
 Install third-party activities as a `.activity.json` file or HTTPS manifest URL. Review declared endpoint(s), then install; no app code runs inside the shell. The developer's API supplies JSON values and board state, and MegaDive renders interaction and controls. The bundled API example is a real read-only public GitHub integration. See [the Activity SDK developer guide](ACTIVITY-SDK.md) and the manifests and demo backend in `examples/`.
 
+## Retro Games and SoundCloud
+
+- **Retro Games:** All apps → Retro Games → Choose ROM file. Select your own uncompressed NES, SNES, GB, GBC, GBA, or Genesis ROM (up to 16 MiB). On Android choose the file through the existing granted Files surface and select Import into MegaDive. EmulatorJS 4.2.3/Libretro cores are downloaded only when a game is opened; ROMs, BIOS and cores are not bundled. Play game acquires exclusive input. No remote game catalog. Parking pauses emulation but keeps its in-memory state; close frees the runtime. Export/load matching save states is experimental.
+- **SoundCloud:** All apps → SoundCloud → enter a public track or playlist URL → Load → Play. Audio can continue while the world or another activity is active; reopen the activity to pause, skip, change volume, or stop. Only provider-authorized embedded playback, subject to availability, autoplay and network restrictions; in 2D, Original player exposes the official controls if needed. No account linking or download.
+- **Input focus:** VR head tracking remains live. Locomotion, snap-turn, jump, object interaction and world controller shortcuts are gated while the game captures input. Right grip releases the game, pauses it, and returns to the world after sticks/buttons are neutral. Escape/Q or the touch Return control do the same. On desktop a standard mapped gamepad or keyboard works; on mobile a touch gamepad appears.
+
+| Game control | Quest-style controllers | Keyboard |
+| --- | --- | --- |
+| D-pad | Left thumbstick | Arrows or WASD |
+| A / B | Right A / B | X / Z |
+| X / Y | Left X / Y | V / C |
+| L / R | Left / right trigger | J / K |
+| Select / Start | Left grip / right stick press | Shift / Enter |
+| Return to world | Right grip | Escape or Q |
+
+Both activities are trusted lazy modules registered through the common activity system; remote vendor code is not loaded into the privileged shell. Emulator rendering uses a sandboxed, opaque frame and bounded bitmap copies. SoundCloud uses a cross-origin widget with a restricted message adapter. Browser/Quest playback, core compatibility, actual controller mapping and APK performance require physical-device verification. A network connection is required for new core downloads and SoundCloud.
+
 ## TV and arcade
 
 - **TV:** All apps → TV. Choose a local video file or enter a direct HTTPS video URL that supports browser CORS and a device-supported codec. The video appears at a separate position to the right of the activity panel; close the controller with Hide, then open another app. Select the video surface or return to TV to pause, move it near you or stop. A single hardware/browser video decoder and video texture are allocated only on playback. File URLs are in-session only.
 - **YouTube on Android:** TV → Skateboarding, Retro gaming, YouTube, or paste a YouTube watch/playlist link. This opens the native browser. Start the video, select **Pin TV** at the bottom of the browser, then open another activity. Select the pinned screen for browser controls; TV → Stop screen clears that WebView. This uses the existing single native compositor (up to ~8 frame captures/sec), so opening another web page replaces the pinned browser's content. No scraping, ad removal, YouTube account integration, or proprietary playback bypass. Actual video compatibility, latency, audio and thermal load need device testing.
-- **Circuit Run:** All apps → Circuit Run dynamically imports a small original, offline turn-based arcade puzzle. Collect each charge and reach the exit. Hide preserves the run and Done discards it. No emulator or ROM is bundled; this is the first trusted lazy-loaded module, not Libretro.
+- **Circuit Run:** All apps → Circuit Run dynamically imports a small original, offline turn-based arcade puzzle. Collect each charge and reach the exit. Hide preserves the run and Done discards it. This separate original puzzle remains offline and is not Libretro.
 - **Resource policy:** one focused interactive canvas, one independent media surface, four logical activity sessions. Only timers progress while parked; parked network actions are aborted and other games freeze. No untrusted downloaded source code can run in the privileged world. Module code is loaded on demand from the trusted app origin and cached by the browser; arbitrary remote installable native cores are a future step.
 
 

@@ -4,6 +4,7 @@ const test=require('node:test'),assert=require('node:assert/strict'),vm=require(
 const core=require('../dist/platform-core.js'),{createCreatorUI}=require('../dist/creator-ui.js');
 const {createMediaScreen}=require('../dist/media-screen.js');
 const activityCore=require('../dist/activity-core.js'),activityUI=require('../dist/activity-ui.js');
+const modules=require('../dist/activity-modules.js'),input=require('../dist/input-router.js'),isolated=require('../dist/isolated-runtime.js'),widget=require('../dist/soundcloud-widget.js');
 const source=fs.readFileSync(path.join(__dirname,'../dist/world.js'),'utf8').replace(/^import .*;\s*$/gm,'');
 function world(native,canWrite=true,wifiController=true,startMode='address'){
   const device={network:"Wi-Fi",wifi:true,battery:74,volume:5,maxVolume:15,validated:true,canWriteSettings:canWrite,brightness:128,brightnessMode:0,screenTimeout:60000,wifiController};
@@ -18,7 +19,7 @@ function world(native,canWrite=true,wifiController=true,startMode='address'){
   const window={addEventListener:no,open:(...a)=>opens.push(a)};
   const context=vm.createContext({
     createSpatialRuntime:()=>({switchWorld:id=>({blocks:[],bounds:21,spawn:[0,6],title:id}),setPanel:no,markBoardDirty:no,markDockDirty:no,setLoop:no,render:no,loadObjects:no,selectObject:no,toast:no}),
-    ...core,...activityCore,...activityUI,createMediaScreen,createCreatorUI,AssetLibrary:class{},
+    ...core,...activityCore,...activityUI,...modules,...input,...isolated,...widget,createMediaScreen,createCreatorUI,AssetLibrary:class{},
     panelRayHit:()=>null,summonPose:(head,yaw,d)=>({x:head[0]-Math.sin(yaw)*d,y:head[1],z:head[2]-Math.cos(yaw)*d,yaw,visible:true}),
     TurnController:class {reset(){} update(){return 0}},turnAroundHead:no,
     WORLDS:[{id:'coast',title:'The overlook',description:'Coast'},{id:'studio',title:'The studio',description:'Studio'}],
@@ -283,4 +284,14 @@ test('pin native compositor beside a game and keep polling browser frames',async
  w.run("clickBoard('act:park');activities.open('md.grid')");assert.equal(w.run('activities.active().cells[0]'),'X');
  w.run("activities.open('md.tv');clickBoard('act:tv:stop')");await w.run('commandQueue');
  assert.equal(w.run('media.kind()'),'');assert(w.calls.some(c=>c.url==='/api/control'&&JSON.parse(c.opts.body).op==='clear'));
+});
+
+test('captured input freezes desktop world locomotion and restores after neutral',()=>{
+ const w=world(false);
+ w.run("switchBoard('activities');gameInput.capture('md.retro',()=>{});gameKeys.add('w');keys.add('w');last=1000");
+ const before=w.run('JSON.stringify(player)');
+ w.run('frameLoop(1050,null)');assert.equal(w.run('JSON.stringify(player)'),before);
+ w.run("gameInput.release();heldKeys.add('w');keys.add('w');frameLoop(1100,null)");
+ assert.equal(w.run('JSON.stringify(player)'),before);assert.equal(w.run('gameInput.returnGate'),true);
+ w.run('heldKeys.clear();keys.clear();frameLoop(1150,null)');assert.equal(w.run('gameInput.returnGate'),false);
 });

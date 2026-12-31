@@ -13,6 +13,8 @@ const unique=(v,name)=>{if(new Set(v).size!==v.length)throw Error('Duplicate '+n
 const path=v=>{if(typeof v!=='string'||v.length>100||!v.split('.').every(k=>!forbidden.has(k)&&(/^[a-zA-Z_$][a-zA-Z0-9_$-]{0,31}$/.test(k)||/^(0|[1-9][0-9]{0,2})$/.test(k))))throw Error('Invalid response path');return v};
 const clean=(v,max=1800)=>String(v??'').replace(/[\x00-\x08\x0b-\x1f\x7f\u202a-\u202e\u2066-\u2069]/g,'').slice(0,max);
 export const BUILTIN_ACTIVITIES=Object.freeze([
+ {id:'md.retro',name:'Retro Games',icon:'play',description:'Libretro-powered games with exclusive controller input.'},
+ {id:'md.soundcloud',name:'SoundCloud',icon:'music',description:'Independent background music player.'},
  {id:'md.tv',name:'TV',icon:'play',description:'Place a video screen in your world.'},
  {id:'md.arcade',name:'Circuit Run',icon:'play',description:'Tiny offline arcade puzzle, loaded on demand.'},
  {id:'md.timer',name:'Timer',icon:'timer',description:'A countdown, then back to your world.'},
