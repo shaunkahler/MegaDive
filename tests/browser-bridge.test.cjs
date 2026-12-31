@@ -295,3 +295,13 @@ test('captured input freezes desktop world locomotion and restores after neutral
  assert.equal(w.run('JSON.stringify(player)'),before);assert.equal(w.run('gameInput.returnGate'),true);
  w.run('heldKeys.clear();keys.clear();frameLoop(1150,null)');assert.equal(w.run('gameInput.returnGate'),false);
 });
+
+test('thumb-rest world turn setting and game mapping persist through distinct preferences',async()=>{
+ const w=world(true);
+ assert.equal(w.run('gameBindings.leftClick'),3);assert.equal(w.run('gameBindings.rightClick'),-1);
+ w.run("clickBoard('turn:rest');saveMotion()");await w.run('prefQueue');
+ const request=w.calls.filter(c=>c.url==='/api/preferences'&&c.opts?.method==='POST').at(-1);
+ const saved=JSON.parse(request.opts.body);
+ assert.equal(saved.turnMode,'rest');assert.equal(saved.gameBindings.leftClick,3);assert.equal(saved.gameBindings.rightClick,-1);
+ assert.equal(w.run("JSON.parse(localStorage.getItem('megadive-game-bindings')).leftClick"),3);
+});

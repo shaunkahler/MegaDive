@@ -1,4 +1,4 @@
-# MegaDive 0.9 — focused game input and background audio
+# MegaDive 0.9.1 — focused game input and background audio
 
 MegaDive is a local-first WebXR environment with a built-in creation engine. The Android APK bundles Three.js 0.180.0, Rapier 0.19.3 (WASM), the browser compositor, and the native companion. Built-in worlds and creation tools load without a CDN, Google Cloud, or a backend account.
 
@@ -20,8 +20,10 @@ Install third-party activities as a `.activity.json` file or HTTPS manifest URL.
 | A / B | Right A / B | X / Z |
 | X / Y | Left X / Y | V / C |
 | L / R | Left / right trigger | J / K |
-| Select / Start | Left grip / right stick press | Shift / Enter |
+| Select / Start (right-stick-free preset) | Left grip / left stick press | Shift / Enter |
 | Return to world | Right grip | Escape or Q |
+
+**Controller setup:** Retro Games → Controller setup. Default **Right stick free** completely ignores right stick drift and moves Start to left stick press. Standard restores the old right-click mapping. Every listed digital input can be mapped to any virtual RetroPad button or Off; the optional thumb-rest sensors are Off by default, and the right grip stays reserved. The left thumbstick remains D-pad. Settings are saved locally and to Android preferences when connected; one global XR mapping applies across ROMs. World turning remains independent: Settings → Turn input → Thumb rest uses a fresh touch of either capacitive thumb-rest sensor on supported Touch profiles. Stick click, snap stick and smooth turning remain options. When returning to click/thumb-rest world mode, right stick drift cannot hold the neutral gate.
 
 Both activities are trusted lazy modules registered through the common activity system; remote vendor code is not loaded into the privileged shell. Emulator rendering uses a sandboxed, opaque frame and bounded bitmap copies. SoundCloud uses a cross-origin widget with a restricted message adapter. Browser/Quest playback, core compatibility, actual controller mapping and APK performance require physical-device verification. A network connection is required for new core downloads and SoundCloud.
 

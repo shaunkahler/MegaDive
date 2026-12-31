@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {InputRouter,PAD,xrPad,xrNeutral,keyboardPad,standardPad} from '../dist/input-router.js';
+import {InputRouter,PAD,XR_PRESETS,XR_CONTROLS,normalizeXRBindings,thumbrestTouched,xrPad,xrNeutral,xrGameNeutral,xrWorldNeutral,keyboardPad,standardPad} from '../dist/input-router.js';
 import {ActivityModules} from '../dist/activity-modules.js';
 import {createActivity as retro,validateROM} from '../dist/retro-activity.js';
 import {createActivity as soundcloud,soundcloudURL} from '../dist/soundcloud-activity.js';
@@ -58,4 +58,40 @@ test('SoundCloud adapter verifies source and origin, subscribes on ready, and se
  receive({origin:WIDGET_ORIGIN,source:h.frame.contentWindow,data});assert.equal(events[0].type,'ready');
  f.send('play');assert.deepEqual(JSON.parse(h.posts.at(-1)[0]),{method:'play'});assert.equal(h.posts.at(-1)[1],WIDGET_ORIGIN);
  f.send('arbitrary');assert.equal(JSON.parse(h.posts.at(-1)[0]).method,'play');f.close();assert.equal(h.listeners.size,0)
+});
+
+test('right-stick-free profile ignores drifting axes and a stuck right click; Start uses left click',()=>{
+ const gp=(side,axes,pressed=[])=>({handedness:side,profiles:['oculus-touch-v3'],gamepad:{axes,buttons:Array.from({length:7},(_,i)=>({pressed:pressed.includes(i),value:pressed.includes(i)?1:0}))}});
+ const left=gp('left',[0,0,0,0]),right=gp('right',[0,0,.99,-.91],[3]);
+ assert.equal(xrGameNeutral(left,right,XR_PRESETS.accessible),true);
+ assert.equal(xrPad(left,right,XR_PRESETS.accessible),0);
+ assert.equal(xrGameNeutral(left,right,XR_PRESETS.standard),false);
+ assert.equal(xrPad(gp('left',[0,0,0,0],[3]),right,XR_PRESETS.accessible),1<<PAD.START);
+ assert.equal(xrWorldNeutral(left,right,'rest'),true);
+ assert.equal(xrWorldNeutral(left,right,'click'),true);
+ assert.equal(xrWorldNeutral(left,right,'snap'),false);
+ assert.equal(xrGameNeutral(left,gp('right',[0,0,.9,0],[1,3]),XR_PRESETS.accessible),false);
+});
+test('thumb rest is detected only for known Touch profile, is remappable, and is not bound by default',()=>{
+ const input={profiles:['meta-quest-touch-plus'],gamepad:{axes:[0,0,0,0],buttons:Array.from({length:7},(_,i)=>({touched:i===6,pressed:false,value:0}))}};
+ assert.equal(thumbrestTouched(input),true);
+ assert.equal(thumbrestTouched({...input,profiles:['generic-trigger-squeeze-thumbstick']}),false);
+ assert.equal(xrPad(null,input,XR_PRESETS.accessible),0);
+ const custom={...XR_PRESETS.accessible,rightRest:PAD.R2};
+ assert.equal(xrPad(null,input,custom),1<<PAD.R2);assert.equal(xrGameNeutral(null,input,custom),false);
+ assert.deepEqual(normalizeXRBindings(custom),custom);
+ assert.equal(normalizeXRBindings({...custom,rightGrip:PAD.START}),null);
+ assert.equal(normalizeXRBindings({...custom,rightRest:16}),null);
+ assert.equal(normalizeXRBindings({...custom,rightRest:1.5}),null);
+ assert.equal(normalizeXRBindings({}),null);
+});
+test('controller settings use actual shared binding config; presets and remap stay inside panel zones',()=>{
+ let bindings={...XR_PRESETS.standard};const zones=[];
+ const game=retro({owner:'md.retro',input:new InputRouter(),update(){},controls:{get:()=>({...bindings}),set:v=>bindings=normalizeXRBindings(v)}});
+ const surface={txt(){},sub(){},footer(){},roundRect(){},croppedText(){},btn:(id,label,x,y,w,h)=>zones.push({id,label,x,y,w,h})};
+ game.action('controls');game.draw(surface);
+ assert.equal(zones.length,XR_CONTROLS.length+3);assert(zones.every(z=>z.x>=0&&z.y>=85&&z.x+z.w<=1080&&z.y+z.h<580));
+ game.action('preset:accessible');assert.deepEqual(bindings,XR_PRESETS.accessible);
+ game.action('remap:rightRest');zones.length=0;game.draw(surface);assert(zones.some(z=>z.id==='module:bind:12'));assert(zones.some(z=>z.id==='module:bind:-1'));
+ game.action('bind:12');assert.equal(bindings.rightRest,PAD.L2);game.action('controls-done')
 });

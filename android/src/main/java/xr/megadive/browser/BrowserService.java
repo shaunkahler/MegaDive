@@ -282,8 +282,21 @@ public final class BrowserService extends Service {
                             byte[] body=new byte[length];new DataInputStream(in).readFully(body);
                             JSONObject d=new JSONObject(new String(body,StandardCharsets.UTF_8));
                             String world=d.getString("world"),turn=d.getString("turnMode");double walk=d.getDouble("walkSpeed");int snap=d.getInt("snapDegrees");
-                            if(!world.matches("[a-zA-Z0-9_-]{1,64}")||!Arrays.asList("click","snap","smooth").contains(turn)||!(walk==1.8||walk==2.6||walk==3.6)||!(snap==15||snap==30||snap==45))throw new IOException("Invalid preference value.");
+                            if(!world.matches("[a-zA-Z0-9_-]{1,64}")||!Arrays.asList("click","rest","snap","smooth").contains(turn)||!(walk==1.8||walk==2.6||walk==3.6)||!(snap==15||snap==30||snap==45))throw new IOException("Invalid preference value.");
                             JSONObject clean=new JSONObject().put("world",world).put("turnMode",turn).put("walkSpeed",walk).put("snapDegrees",snap);
+                            if(d.has("gameBindings")){
+                                JSONObject map=d.getJSONObject("gameBindings"),bindings=new JSONObject();
+                                String[] controls={"leftClick","rightClick","leftTrigger","rightTrigger","leftGrip","leftX","leftY","rightA","rightB","leftRest","rightRest"};
+                                if(map.length()!=controls.length)throw new IOException("Invalid controller profile.");
+                                for(String control:controls){
+                                    Object raw=map.get(control);
+                                    if(!(raw instanceof Number))throw new IOException("Invalid controller mapping.");
+                                    double val=((Number)raw).doubleValue();int id=(int)val;
+                                    if(val!=id||id < -1||id > 15)throw new IOException("Invalid controller binding.");
+                                    bindings.put(control,id);
+                                }
+                                clean.put("gameBindings",bindings);
+                            }
                             if(!prefs.edit().putString("settings",clean.toString()).commit())throw new IOException("Could not save preferences.");
                             reply(out,200,"application/json",clean.toString().getBytes(StandardCharsets.UTF_8),null);
                         }catch(Exception e){reply(out,400,"application/json",new JSONObject().put("error","Could not save preferences.").toString().getBytes(StandardCharsets.UTF_8),null);}

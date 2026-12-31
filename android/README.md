@@ -1,10 +1,10 @@
-# MegaDive spatial browser — experimental 0.9
+# MegaDive spatial browser — experimental 0.9.1
 
 The APK bundles the WebGL/WebXR world. A native foreground service runs the browser engine on a private Android virtual display, serves the bundled world from authenticated IPv4 loopback, composites WebView frames and maps world-space input back to the WebView. The foreground VR interface is separate from the native service. Files and settings never launch external Android activities from the world.
 
 ## First-run setup
 
-1. Build and install the 0.9 APK over 0.8, 0.7, 0.6 or 0.5 using the same package (`xr.megadive.browser.v5`) and development signing certificate. Stop any old renderer before testing. If upgrading from earlier builds signed by a different key, the Android package manager may require a fresh install; preserve files first.
+1. Build and install the 0.9.1 APK over 0.8, 0.7, 0.6 or 0.5 using the same package (`xr.megadive.browser.v5`) and development signing certificate. Stop any old renderer before testing. If upgrading from earlier builds signed by a different key, the Android package manager may require a fresh install; preserve files first.
 2. Open MegaDive once, allow notification and display controls as desired, and choose folders/documents. The picker requests read/write permission; providers and Android can decline write access. The app retains only the grants actually returned by the system.
 3. Optional: for **direct Wi-Fi** control, enable developer mode and authorize ADB on your own device. Use **Copy ADB controller start command** on the native setup screen, then run that private command on your authorized ADB host. (The command contains a random pairing secret, so don't share it.) Use **Check Wi-Fi controller** to verify that the local shell helper answers. If you use wireless ADB, the command can also be run from a paired ADB client on the same phone. The setup may need to be repeated after a device reboot, controller termination, reinstall, or device-specific restrictions. Root is not required.
 4. Select **Finish setup & launch Homeworld**. The world should open in the device browser. On a Quest-compatible browser select Enter VR.
@@ -63,3 +63,5 @@ Other limitations: Quest browser loopback/WebXR and physical device rendering/in
 ## 0.9 module integration
 
 The loopback server exposes the trusted lazy module assets, an opaque emulator helper with child-only CSP, and the SoundCloud widget origin in the parent frame policy. The granted Files surface accepts uncompressed ROMs and matching .state files, bounded to 16 MiB. The native bridge remains capability-protected; the emulator child receives only the selected File and input masks. The 0.9 Android sources are updated; a signed APK and actual Quest/S22 validation require the Android build tools and the retained development signing key.
+
+Controller bindings and thumb-rest turn mode are saved in the native preferences endpoint (validated, fixed control IDs). The right-stick-free game preset ignores broken right-stick input; choose Thumb rest or Stick click for world turning to avoid the right axis. Thumb rests depend on WebXR controller support and real-device testing.

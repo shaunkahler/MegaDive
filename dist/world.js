@@ -10,7 +10,7 @@ import {createMediaScreen} from './media-screen.js';
 import {ActivityModules} from './activity-modules.js';
 import {createIsolatedRuntime} from './isolated-runtime.js';
 import {createSoundCloudWidget} from './soundcloud-widget.js';
-import {InputRouter,KEY_PAD,xrPad,xrNeutral,standardPad,keyboardPad} from './input-router.js';
+import {InputRouter,KEY_PAD,XR_PRESETS,normalizeXRBindings,thumbrestTouched,xrPad,xrGameNeutral,xrWorldNeutral,standardPad,keyboardPad} from './input-router.js';
 const $=id=>document.getElementById(id),canvas=$('world');
 const add=(a,b)=>a.map((v,i)=>v+b[i]), sub=(a,b)=>a.map((v,i)=>v-b[i]), mul=(a,s)=>a.map(v=>v*s);
 const dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0), cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
@@ -52,8 +52,9 @@ const assetStore=new AssetLibrary({native:spatial,headers:()=>bridgeHeaders()});
 let navigation=null,grab=null,pendingMovement={x:0,z:0},fallbackVY=0,jumpHeld=false,flightBoost=false,notice='',noticeUntil=0,lastPoseSave=performance.now(),poseSignature='',faceState=new Map(),grabSuppress=new Map();
 let creator,activities;
 
-let walkSpeed=2.6,snapDegrees=30,turnMode="click",prefRevision=0,prefQueue=Promise.resolve();
-try{const pref=JSON.parse(sessionStorage.getItem('megadive-motion')||'{}');if([1.8,2.6,3.6].includes(pref.walkSpeed))walkSpeed=pref.walkSpeed;if([15,30,45].includes(pref.snapDegrees))snapDegrees=pref.snapDegrees;if(["click","snap","smooth"].includes(pref.turnMode))turnMode=pref.turnMode}catch{}
+let walkSpeed=2.6,snapDegrees=30,turnMode="click",gameBindings={...XR_PRESETS.accessible},prefRevision=0,prefQueue=Promise.resolve();
+try{gameBindings=normalizeXRBindings(JSON.parse(localStorage.getItem("megadive-game-bindings")||"null"))||gameBindings}catch{}
+try{const pref=JSON.parse(sessionStorage.getItem('megadive-motion')||'{}');if([1.8,2.6,3.6].includes(pref.walkSpeed))walkSpeed=pref.walkSpeed;if([15,30,45].includes(pref.snapDegrees))snapDegrees=pref.snapDegrees;if(["click","rest","snap","smooth"].includes(pref.turnMode))turnMode=pref.turnMode}catch{}
 let boardMode='activities',browserState={url:'',title:'',loading:false,error:''},browserFrame=null,frameSeq=0,
     bridgeError='',fetchingFrame=false,lastState=0,commandQueue=Promise.resolve(),frameRect=null,requestedURL='';
 function bridgeHeaders(){return {Authorization:'Bearer '+bridgeToken}}
@@ -62,8 +63,8 @@ const FILES_PER_PAGE=7;
 let wifiNetworks=[],wifiPage=0,wifiMessage='',wifiBusy=false,editor=null,editorError='',editorBusy=false,editPosition=0;
 const browserMode=()=>panel.visible&&(boardMode==='page'||boardMode==='pageKeys');
 function saveMotion(){
-  const settings={world:worldId,walkSpeed,snapDegrees,turnMode};prefRevision++;
-  try{sessionStorage.setItem('megadive-motion',JSON.stringify(settings))}catch{}
+  const settings={world:worldId,walkSpeed,snapDegrees,turnMode,gameBindings};prefRevision++;
+  try{sessionStorage.setItem('megadive-motion',JSON.stringify(settings));localStorage.setItem('megadive-game-bindings',JSON.stringify(gameBindings))}catch{}
   if(spatial)prefQueue=prefQueue.catch(()=>{}).then(()=>bridgePost('/api/preferences',settings)).catch(e=>{settingsMessage='Preferences not saved: '+e.message;if(boardMode==='settings')drawBoard()});
 }
 async function restorePreferences(){
@@ -74,7 +75,8 @@ async function restorePreferences(){
     if(revision!==prefRevision)return;
     if([1.8,2.6,3.6].includes(p.walkSpeed))walkSpeed=p.walkSpeed;
     if([15,30,45].includes(p.snapDegrees))snapDegrees=p.snapDegrees;
-    if(['click','snap','smooth'].includes(p.turnMode))turnMode=p.turnMode;
+    if(['click','rest','snap','smooth'].includes(p.turnMode))turnMode=p.turnMode;
+    if(normalizeXRBindings(p.gameBindings))gameBindings=normalizeXRBindings(p.gameBindings);
     if(!nativeSaved&&catalogRevision===0&&catalog.world(p.world)&&p.world!==worldId)activateWorld(p.world,false);
     drawBoard();
   }catch{}
@@ -167,6 +169,7 @@ const gameInput=new InputRouter(owner=>{
 function downloadLocal(blob,name){const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name.replace(/[^a-zA-Z0-9._-]/g,'_');document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),15000)}
 const modules=new ActivityModules({
  isolate:createIsolatedRuntime,soundcloud:createSoundCloudWidget,input:gameInput,immersive:()=>!!session,
+ controls:{get:()=>({...gameBindings}),set:raw=>{const next=normalizeXRBindings(raw);if(!next)throw Error('Invalid controller mapping');if(gameInput.owner)throw Error('Release game controls before remapping');gameBindings=next;saveMotion()}},
  update:()=>{if(panel.visible&&boardMode==='activity')drawBoard()},
  edit:(key,label,value)=>beginEditor('activityField',{appId:activities.active().app.id,key,label,max:2000},value),
  chooseROM:()=>{if(spatial){switchBoard('files');creatorMessage('Select a granted ROM file, then Import.')}else $('rom-file').click()},
@@ -384,7 +387,7 @@ function drawBoard(){
     txt('Turn angle',30,457,24,'#e7f8f6',650);
     [15,30,45].forEach((v,i)=>button('snap:'+v,v+'°',400+218*i,435,206,44,snapDegrees===v));
     txt('Turn input',30,507,24,'#e7f8f6',650);
-    [['click','Stick click'],['snap','Snap stick'],['smooth','Smooth']].forEach(([v,l],i)=>button('turn:'+v,l,400+218*i,485,206,44,turnMode===v));
+    [['rest','Thumb rest'],['click','Stick click'],['snap','Snap stick'],['smooth','Smooth']].forEach(([v,l],i)=>button('turn:'+v,l,304+190*i,485,178,44,turnMode===v));
     if(spatial){
       button('mode:wifi','Internet / Wi-Fi',28,540,500,48,true);txt('Bluetooth: unavailable',552,564,22,'#b6d2d0',500);
       croppedText(settingsMessage||settingsFetchError||(devicePending?'Applying setting…':'Device actions stay in Homeworld.'),28,609,1024,20,settingsMessage||settingsFetchError?'#ffc5b9':'#b6d2d0',500);
@@ -768,9 +771,9 @@ function frameLoop(t,frame){
     const pose=updateHead(frame);if(!pose)return;
     if(needsXRSummon){needsXRSummon=false;if(panel.visible)summonPanel()}
     const inputs=Array.from(session.inputSources),l=inputs.find(i=>i.handedness==='left'),r=inputs.find(i=>i.handedness==='right');
-    const neutral=xrNeutral(inputs);
+    const neutral=gameInput.owner?xrGameNeutral(l,r,gameBindings):xrWorldNeutral(l,r,turnMode);
     if(gameInput.owner||!gameInput.worldReady(neutral)){
-      gameInput.sample(xrPad(l,r),neutral);runtime.render(player,baseHeight,true,[],t);periodic(t);return
+      gameInput.sample(xrPad(l,r,gameBindings),neutral);runtime.render(player,baseHeight,true,[],t);periodic(t);return
     }
     const [lx,ly]=getStick(l),[rx]=getStick(r);
     const lr=l&&rayFrom(frame,l),h=lr&&hitPanel(lr);
@@ -782,7 +785,7 @@ function frameLoop(t,frame){
     flightBoost=!!(creator.state.equipped&&(l?.gamepad?.buttons[0]?.pressed||r?.gamepad?.buttons[0]?.pressed));
     for(const input of inputs){const face=!!input.gamepad?.buttons[5]?.pressed,jump=!!input.gamepad?.buttons[4]?.pressed,key=input.handedness,old=faceState.get(key)||{face:true,jump:true};if(face&&!old.face){creator.editMode(!creator.state.editing);if(creator.state.editing)summonPanel('create')}if(jump&&!old.jump)jumpPlayer();faceState.set(key,{face,jump})}
     advancePlayer(dt);
-    const delta=turns.update({mode:turnMode,axis:rx,leftClick:!!l?.gamepad?.buttons[3]?.pressed,rightClick:!!r?.gamepad?.buttons[3]?.pressed,degrees:snapDegrees,dt});
+    const delta=turns.update({mode:turnMode==='rest'?'click':turnMode,axis:rx,leftClick:turnMode==='rest'?thumbrestTouched(l):!!l?.gamepad?.buttons[3]?.pressed,rightClick:turnMode==='rest'?thumbrestTouched(r):!!r?.gamepad?.buttons[3]?.pressed,degrees:snapDegrees,dt});
     if(delta&&!grab)turnAroundHead(player,delta,pos(pose.transform.matrix));
     updateHead(frame);
     const rays=inputs.map(input=>rayFrom(frame,input)).filter(Boolean);updateHover(rays);runtime.render(player,baseHeight,true,rays,t);periodic(t);return;
