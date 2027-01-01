@@ -10,6 +10,7 @@ import {ACTIVITY_FORMAT} from './activity-core.js';
 import {createActivityUI,isActivityMode} from './activity-ui.js';
 import {createMediaScreen} from './media-screen.js';
 import {createPhoneMedia} from './phone-media.js';
+import {createRadioView} from './radio-view.js';
 import {listOnline,readOnline,uploadOnline} from './library-client.js';
 import {ActivityModules} from './activity-modules.js';
 import {createIsolatedRuntime} from './isolated-runtime.js';
@@ -42,6 +43,14 @@ const phoneMedia=createPhoneMedia($('phone-media'),(cmd,value)=>{
  if(cmd==='back'){activities.launcher();return}
  try{Promise.resolve(modules.immediate('md.retro',cmd,value)).catch(e=>creatorMessage(e.message))}catch(e){creatorMessage(e.message)}
 });
+const radioView=createRadioView($('radio-view'),(cmd,value)=>{
+ if(cmd==='back'){activities.launcher();return}
+ try{Promise.resolve(modules.immediate('md.radio',cmd,value)).catch(e=>creatorMessage(e.message))}catch(e){creatorMessage(e.message)}
+});
+function activeShelf(){
+ const id=activities?.active()?.app.id;
+ return panel.visible&&boardMode==='activity'&&(id==='md.retro'||id==='md.radio')&&modules.shelfActive?.(id)?id:null
+}
 const radialKey=mode=>mode==='activities'?wheelKey:mode==='create'?'create':mode==='object'&&catalog.selected&&catalog.current.objects.some(o=>o.id===catalog.selected)?'object':null;
 const pointers=new PointerOwner();
 const pickWheel=(x,y)=>wheel&&wheelHit(wheel,x,y,hover);
@@ -277,6 +286,10 @@ const deviceFiles=spatial?{
 }:null;
 const modules=new ActivityModules({
  isolate:createIsolatedRuntime,soundcloud:createSoundCloudWidget,parkAudio:()=>{if(boardMode==='activity'&&activities.active()?.app.id==='md.soundcloud')hidePanel()},input:gameInput,immersive:()=>!!session,phoneLayout,
+ stopRadioPlayer:()=>radioView.hide(),
+ openOfficialRadio:url=>openBrowser(url),
+ openSoundCloud:()=>{screenMusic=!!tvAnchor;activities.open('md.soundcloud');syncScreenSurface()},
+ radioPlayStart:()=>{screenMusic=false;if(media.kind())media.stop();if(modules.get('md.soundcloud'))activities.close('md.soundcloud')},
  controls:{get:()=>({...gameBindings}),set:raw=>{const next=normalizeXRBindings(raw);if(!next)throw Error('Invalid controller mapping');if(gameInput.owner)throw Error('Release game controls before remapping');gameBindings=next;saveMotion()}},
  update:()=>{if(panel.visible&&boardMode==='activity')drawBoard()},
  edit:(key,label,value)=>beginEditor('activityField',{appId:activities.active().app.id,key,label,max:2000},value),
@@ -468,7 +481,7 @@ function button(id,label,x,y,w,h,go=false){
 }
 function panelStyle(mode=boardMode){
   const radial=!!radialKey(mode);
-  if(!panel.visible)phoneMedia.hide();
+  if(!panel.visible){phoneMedia.hide();radioView.hide()}
   document.body.classList.toggle('wheel-open',radial&&panel.visible);
   document.body.classList.toggle('panel-open',panel.visible);
   const toggle=$('activities-button');if(toggle)toggle.textContent=panel.visible?(radial?'Close':'Menu'):'Menu';
@@ -476,7 +489,7 @@ function panelStyle(mode=boardMode){
   let w=3.72;
   if(activeMode==='activities')w=3.35;
   if(activeMode==='activity')w=activities?.active()?.app?.surface?.layout==='board'||activities?.active()?.app?.id==='md.grid'?3.45:2.85;
-  if(activeMode==='activity'&&activities?.active()?.app.id==='md.retro')w=3.85;
+  if(activeMode==='activity'&&['md.retro','md.radio'].includes(activities?.active()?.app.id))w=3.85;
   if(mode==='editor')w=3.72;
   if(radial)w=2.15;
   const dockVisible=false;
@@ -489,6 +502,8 @@ function announceChoice(label=''){
 function drawBoard(){
   panelStyle();
   zones=[];frameRect=null;ctx.clearRect(0,0,1080,648);
+  const radioModel=!session&&panel.visible&&boardMode==='activity'&&activities?.active()?.app.id==='md.radio'?modules.get('md.radio')?.module?.radioView?.():null;
+  if(radioView.render(radioModel)){phoneMedia.hide();wheel=null;hover='';runtime.markBoardDirty();return}
   const flatView=!session&&(phoneLayout()||gameInput.owner==='md.retro')&&panel.visible&&boardMode==='activity'&&activities?.active()?.app.id==='md.retro'
     ?modules.get('md.retro')?.module?.phoneMedia?.():null;
   const directFlatGame=!!(flatView?.mode==='playing'&&flatView.direct);
@@ -734,7 +749,7 @@ function clickBoard(id,hit){
   if(id==='wheel-action:video'){activities.open('md.retro');void modules.action('md.retro','shelf-add').catch(e=>creatorMessage(e.message));return}
   if(id==='wheel-action:games'||id==='wheel-action:screen-games'){openLibrary('game');return}
   if(id==='wheel-action:watch'||id==='wheel-action:screen-watch'){openLibrary('video');return}
-  if(id==='wheel-action:screen-music'){screenMusic=true;activities.open('md.soundcloud');syncScreenSurface();return}
+  if(id==='wheel-action:screen-music'){screenMusic=false;activities.open('md.radio');return}
   if(id==='wheel-action:screen-move'){if(media.kind())media.recenter();hidePanel();return}
   if(id==='wheel-action:screen-stop'){screenMusic=false;if(media.kind()==='game')void modules.action('md.retro','stop').catch(e=>creatorMessage(e.message));media.stop();hidePanel();return}
   if(id==='wheel-action:youtube'){mediaHost.youtube('');return}
@@ -962,7 +977,7 @@ function endGrab(cancel=false){if(!grab)return;const g=grab;grab=null;if(cancel)
  if(JSON.stringify(g.original.position)!==JSON.stringify(g.last.position)||JSON.stringify(g.original.scale)!==JSON.stringify(g.last.scale))catalog.update(g.id,{position:g.last.position,scale:g.last.scale},'Grab / scale '+g.original.name)}
 
 window.addEventListener('keydown',e=>{
-  let k=e.key.toLowerCase();if(e.target.closest?.('#launch,#html-lab,#online-picker')||e.target.closest?.('#retro-picker')&&e.key!=='Escape')return;heldKeys.add(k);
+  let k=e.key.toLowerCase();if(e.target.closest?.('#launch,#html-lab,#online-picker')||e.target.closest?.('#retro-picker,#radio-view')&&e.key!=='Escape')return;heldKeys.add(k);
   if(gameInput.returnGate&&!gameInput.owner){e.preventDefault();return}
   if(gameInput.owner){if(k==='escape'||k==='q'){e.preventDefault();gameInput.release();return}e.preventDefault();if(Object.hasOwn(KEY_PAD,k))gameKeys.add(k);return}
   if(boardMode==='editor'&&editor&&!editorBusy){if((e.ctrlKey||e.metaKey)&&k==='v')return;if(e.key.length===1&&!e.ctrlKey&&!e.metaKey&&!e.altKey){e.preventDefault();editorInput(e.key);return}if(k==='backspace'){e.preventDefault();clickBoard('editor:back');return}if(k==='escape'){cancelEditor();return}if(k==='enter'&&['worldSource','writeText','activityField'].includes(editor.kind)){e.preventDefault();editorInput('\n');return}}
@@ -990,9 +1005,9 @@ window.addEventListener('keydown',e=>{
   if(k===' ')jumpPlayer();
   if(k==='['||k===']'){leaveFocus();player.yaw+=(k==='['?1:-1)*snapDegrees*Math.PI/180}
   if(k==='r'){leaveFocus();reset();summonPanel()}
-  if((k==='arrowleft'||k==='arrowright')&&panel.visible&&boardMode==='activity'&&activities?.active()?.app.id==='md.retro'&&modules.shelfActive?.('md.retro')){modules.shelfMove('md.retro',k==='arrowright'?1:-1);return}
+  if((k==='arrowleft'||k==='arrowright')&&activeShelf()){modules.shelfMove(activeShelf(),k==='arrowright'?1:-1);return}
   if(k==='enter'&&!wheel&&!e.target.closest?.('#launch,button,a')){
-    if(panel.visible&&boardMode==='activity'&&activities?.active()?.app.id==='md.retro'&&modules.shelfActive?.('md.retro')){void modules.shelfLaunch('md.retro');return}
+    if(activeShelf()){void modules.shelfLaunch(activeShelf());return}
     selectRay(desktopRay(canvas.clientWidth/2,canvas.clientHeight/2))
   }
 });window.addEventListener('keyup',e=>{keys.delete(e.key.toLowerCase());gameKeys.delete(e.key.toLowerCase());heldKeys.delete(e.key.toLowerCase())});
@@ -1044,7 +1059,7 @@ canvas.addEventListener('pointerup',e=>{
   }
 });
 canvas.addEventListener('wheel',e=>{
-  if(panel.visible&&boardMode==='activity'&&activities?.active()?.app.id==='md.retro'&&modules.shelfActive?.('md.retro')){e.preventDefault();modules.shelfScroll('md.retro',e.deltaX||e.deltaY);return}
+  if(activeShelf()){e.preventDefault();modules.shelfScroll(activeShelf(),e.deltaX||e.deltaY);return}
   const h=hitPanel(desktopRay(e.clientX,e.clientY));if(zone(h)?.id==='surface'&&frameRect){e.preventDefault();bridgeCommand('scroll',{dy:Math.round(clamp(e.deltaY,-600,600)),x:clamp((h.x-frameRect.x)/frameRect.w,0,1),y:clamp((h.y-frameRect.y)/frameRect.h,0,1)})}
 },{passive:false});
 for(const event of ['pointercancel','lostpointercapture'])canvas.addEventListener(event,e=>{if(drag?.id===e.pointerId){endGrab(true);drag=null;mouseRay=null}});
@@ -1096,9 +1111,9 @@ function frameLoop(t,frame){
     }
     const [lx,ly]=getStick(l),[rx]=getStick(r);
     const lr=l&&rayFrom(frame,l),h=lr&&hitPanel(lr);
-    const shelfOpen=panel.visible&&boardMode==='activity'&&activities?.active()?.app.id==='md.retro'&&modules.shelfActive?.('md.retro');
+    const shelfOpen=activeShelf();
     if(shelfOpen&&Math.abs(lx)>.22){
-      if(t-lastScroll>70){modules.shelfScroll('md.retro',lx*56);lastScroll=t}
+      if(t-lastScroll>70){modules.shelfScroll(shelfOpen,lx*56);lastScroll=t}
     }else if(Math.abs(ly)>.2&&Math.abs(ly)>Math.abs(lx)&&zone(h)?.id==='surface'&&frameRect&&!l.gamepad?.buttons[0]?.pressed){
       if(t-lastScroll>150){bridgeCommand('scroll',{dy:Math.round(ly*220),x:clamp((h.x-frameRect.x)/frameRect.w,0,1),y:clamp((h.y-frameRect.y)/frameRect.h,0,1)});lastScroll=t}
     }else if(!grab)locomotion(lx,ly,headPose.heading,dt,creator.state.mounted?walkSpeed*2.2:walkSpeed);
@@ -1140,7 +1155,7 @@ async function enterVR(){
   try{
     if(!navigator.xr)throw Error('WebXR unavailable');started=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor','bounded-floor']});let type='local-floor';
     try{refSpace=await started.requestReferenceSpace(type);baseHeight=0}catch{type='local';refSpace=await started.requestReferenceSpace(type);baseHeight=1.65}
-    gameInput.release();session=started;phoneMedia.hide();needsSeatAnchor=!!seated;
+    gameInput.release();session=started;phoneMedia.hide();modules.get('md.radio')?.module?.action('stop');radioView.hide();needsSeatAnchor=!!seated;
     started.addEventListener('end',()=>{gameInput.release();session=null;refSpace=null;headPose=null;localViewer=null;needsSeatAnchor=false;if(seated)player=seatedPose(seated);last=0;hover='';endGrab(true);faceState.clear();document.body.classList.remove('immersive');if(panel.visible)summonPanel();storePose()});
     started.addEventListener('selectstart',e=>{if(gameInput.owner||gameInput.returnGate)return;const ray=rayFrom(e.frame,e.inputSource);if(wheel&&panel.visible){pointers.pressed=e.inputSource.handedness;if(ray)updateHover([ray])}grabSuppress.delete(e.inputSource.handedness);if(ray&&beginGrab(ray,e.inputSource.handedness))grabSuppress.set(e.inputSource.handedness,performance.now()+60000)});
     started.addEventListener('selectend',e=>{pointers.pressed=null;if(gameInput.owner||gameInput.returnGate)return;if(grab&&(grab.side===e.inputSource.handedness||grab.second===e.inputSource.handedness)){const sides=[grab.side,grab.second];endGrab();for(const side of sides)if(side)grabSuppress.set(side,performance.now()+250)}});

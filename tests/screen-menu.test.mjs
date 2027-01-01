@@ -9,7 +9,7 @@ import {InputRouter} from '../dist/input-router.js';
 test('the home radial leads with Music, Games and Watch',()=>{
  const home=layoutWheel('home');
  assert.deepEqual(home.items.map(item=>item.label),['Music','Games','Watch','World','More']);
- assert.equal(home.items[0].id,'act:open:md.soundcloud');
+ assert.equal(home.items[0].id,'act:open:md.radio');
  assert.equal(home.items[1].id,'wheel-action:games');
  assert.equal(home.items[2].id,'wheel-action:watch');
  assert(!home.items.some(item=>/Circuit|Orb relay|Three in a row|Explore/.test(item.label)));
@@ -18,6 +18,7 @@ test('the home radial leads with Music, Games and Watch',()=>{
 test('bundled demos stay reachable under More and screens offer the three media choices',()=>{
  const more=menuItems('apps');
  assert(more.some(item=>item.id==='wheel:demos'));
+ assert(more.some(item=>item.id==='act:open:md.soundcloud'));
  assert(!more.some(item=>item.label==='Circuit Run'));
  assert.deepEqual(menuItems('demos').map(item=>item.label),['Circuit Run','Orb relay','Three in a row','Explore']);
  assert.deepEqual(menuItems('screen').map(item=>item.label),['Music','Games','Watch']);

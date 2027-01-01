@@ -46,6 +46,66 @@ function serviceUploadAllowed(request,env){
   return mismatch===0;
  });
 }
+// A separate key and fixed R2 object protect owner-specific metadata even if a
+// deployment later changes its audience. Existing ROM import keys do not grant
+// radio access, and the radio key grants no other library operations.
+const RADIO_KEY='radio/catalog-v1.json',RADIO_LIMIT=8*MiB;
+function radioServiceAllowed(request,env){
+ const supplied=request.headers.get('X-MegaDive-Upload-Key'),expected=env.MEGADIVE_RADIO_UPLOAD_KEY;
+ if(typeof supplied!=='string'||typeof expected!=='string'||expected.length<32||supplied.length!==expected.length||request.headers.has('Origin')||request.headers.has('Cookie')||request.headers.has('oai-authenticated-user-id'))return false;
+ let mismatch=0;for(let i=0;i<expected.length;i++)mismatch|=expected.charCodeAt(i)^supplied.charCodeAt(i);
+ return mismatch===0
+}
+function radioOwnerAllowed(request,env){
+ const id=request.headers.get('oai-authenticated-user-id');
+ if(!id)return false;
+ if(typeof env.MEGADIVE_RADIO_OWNER_ID==='string'&&env.MEGADIVE_RADIO_OWNER_ID)return id===env.MEGADIVE_RADIO_OWNER_ID;
+ const email=request.headers.get('oai-authenticated-user-email'),owner=env.MEGADIVE_RADIO_OWNER_EMAIL;
+ return typeof owner==='string'&&!!owner&&typeof email==='string'&&email.toLowerCase()===owner.toLowerCase()
+}
+function validatedRadio(input){
+ const key=id=>typeof id==='string'&&/^[A-Za-z0-9:._-]{1,160}$/.test(id);
+ const str=(v,n)=>typeof v==='string'&&v.length<=n;
+ if(!input||input.schema_version!==1||!input.tracks||typeof input.tracks!=='object'||Array.isArray(input.tracks)||!Array.isArray(input.stations)||input.stations.length>100)throw Error('Invalid radio catalog.');
+ const records=Object.entries(input.tracks),tracks=Object.create(null);
+ if(records.length>12000)throw Error('Too many radio tracks.');
+ for(const [id,t] of records){
+  if(!key(id)||!t||typeof t!=='object'||Array.isArray(t)||!str(t.title,240)||!str(t.artist,240)||(t.album!=null&&!str(t.album,240))||(t.video_id!=null&&(typeof t.video_id!=='string'||!/^[A-Za-z0-9_-]{11}$/.test(t.video_id))))throw Error('Invalid radio track.');
+  tracks[id]={title:t.title,artist:t.artist,album:t.album??null,video_id:t.video_id??null}
+ }
+ let count=0;
+ const refs=a=>{
+  if(!Array.isArray(a)||a.length>12000||a.some(id=>!key(id)||!Object.hasOwn(tracks,id)))throw Error('Invalid station track references.');
+  count+=a.length;if(count>100000)throw Error('Too many radio entries.');return a
+ };
+ const known=new Set(),stations=[];
+ for(const s of input.stations){
+  if(!s||!key(s.id)||known.has(s.id)||!str(s.name,240)||(s.description!=null&&!str(s.description,800)))throw Error('Invalid radio station.');
+  known.add(s.id);const track_ids=refs(s.track_ids);
+  const original_track_ids=s.original_track_ids==null?null:refs(s.original_track_ids);
+  stations.push({id:s.id,name:s.name,description:s.description||'',track_ids,original_track_ids});
+ }
+ return {schema_version:1,stations,tracks}
+}
+async function handleRadio(request,env,path){
+ const service=path==='/api/media/service/radio';
+ if(service?!radioServiceAllowed(request,env):!radioOwnerAllowed(request,env))return failure('Private radio catalog not authorized.',403);
+ if(!env.BUCKET)return failure('Private radio storage unavailable.',503);
+ if(request.method==='GET'||request.method==='HEAD'){
+  const item=await env.BUCKET.get(RADIO_KEY);if(!item)return failure('Radio catalog not found.',404);
+  return new Response(request.method==='HEAD'?null:item.body,{headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}})
+ }
+ if(service&&request.method==='POST'){
+  if(!/^application\/json(?:;|$)/i.test(request.headers.get('Content-Type')||''))return failure('Send a JSON catalog.',415);
+  let data;
+  try{const bytes=await collect(request,RADIO_LIMIT,'Radio catalog exceeds 8 MiB.');data=validatedRadio(JSON.parse(new TextDecoder().decode(bytes)))}
+  catch(e){return failure(String(e.message||'Invalid radio catalog.').slice(0,180),400)}
+  const body=JSON.stringify(data);
+  await env.BUCKET.put(RADIO_KEY,body,{httpMetadata:{contentType:'application/json'},customMetadata:{schema:'1'}});
+  return json({ok:true,stations:data.stations.length,tracks:Object.keys(data.tracks).length,linked:Object.values(data.tracks).filter(t=>t.video_id).length},201)
+ }
+ return failure('Method not allowed.',405)
+}
 async function collect(request,limit,label){
  const length=request.headers.get('Content-Length');
  if(length!==null&&(!/^\d+$/.test(length)||Number(length)<1||Number(length)>limit))throw Error(label);
@@ -182,6 +242,7 @@ export async function readCover(system,name){
 }
 export async function handleMedia(request,env){
  const url=new URL(request.url),p=url.pathname;
+ if(p==='/api/media/radio'||p==='/api/media/service/radio')return handleRadio(request,env,p);
  if(request.method==='GET'&&p==='/api/media/cover')return readCover(url.searchParams.get('system')||core(url.searchParams.get('name')||'')||'',url.searchParams.get('name')||'');
  if(!env.BUCKET)return failure('Online library storage is not available.',503);
  const b=env.BUCKET;

@@ -140,3 +140,28 @@ body.immersive .module-frame-phone-game{opacity:0;z-index:-1}
 @media(orientation:landscape) and (max-height:600px){
  .module-frame.module-frame-phone-game{width:min(64vw,calc(133.333dvh - 88px))}
 }
+
+/* Radio shares the Games cover-flow shape; official video stays in a visible,
+   unmodified player, never on a WebGL texture or hidden audio surface. */
+#radio-view{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:5;width:min(92vw,920px);max-height:calc(100dvh - 24px);overflow-y:auto;padding:clamp(12px,2vw,22px);box-sizing:border-box;background:#10263a;border:1px solid #547085;border-radius:16px;box-shadow:0 8px 30px #06131f70;touch-action:pan-y;color:#e7f8f6}
+#radio-view[hidden],#radio-view [hidden],.immersive #radio-view{display:none!important}
+.radio-head,.radio-tools,.radio-controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.radio-head{justify-content:space-between;margin-bottom:12px}
+.radio-head h2,.radio-details h3{margin:0;font-size:clamp(19px,4vw,25px)}
+#radio-view button,#radio-view .radio-official{min-height:44px;min-width:44px;padding:8px 13px;font:650 14px system-ui;touch-action:manipulation;box-sizing:border-box}
+#radio-view .radio-accent{color:#10263a;background:#a9efe0;border-color:#a9efe0}
+.radio-covers{display:flex;gap:12px;overflow-x:auto;overflow-y:hidden;touch-action:pan-x;scroll-snap-type:x proximity;padding-bottom:8px;overscroll-behavior-x:contain}
+#radio-view .radio-cover{position:relative;display:flex;flex-direction:column;align-items:stretch;flex:0 0 clamp(144px,42vw,190px);gap:5px;border-radius:12px;border:1px solid #638f91;padding:7px;text-align:left;scroll-snap-align:start;background:#142d42;color:#e7f8f6}
+#radio-view .radio-cover.radio-selected{border:2px solid #a9efe0;padding:6px}
+.radio-cover-art{aspect-ratio:1/1;display:grid;place-items:center;border-radius:8px;font-size:clamp(42px,16vw,66px);color:#e7f8f6}
+.radio-cover-name{font-size:15px;line-height:1.25;overflow-wrap:anywhere}
+.radio-cover-count{font-size:13px;color:#b6d2d0}
+.radio-details{margin:12px 0;display:grid;gap:6px}
+.radio-desc,.radio-status{margin:0;font-size:14px;line-height:1.4;color:#cce5e2;overflow-wrap:anywhere}
+.radio-current{font-size:16px}.radio-candidate{font-size:13px;color:#b6d2d0}
+.radio-controls{margin:10px 0}
+.radio-official{display:inline-flex;align-items:center;color:#d7f5ef;background:#234654;border:1px solid #78c7c766;border-radius:7px;text-decoration:none}
+.radio-status:empty{display:none}
+.radio-player{width:min(100%,680px);margin:0 auto}
+.radio-player iframe{display:block;width:100%;aspect-ratio:16/9;min-width:200px;min-height:200px;border:0;background:#091b23}
+@media(max-width:560px){#radio-view{width:calc(100vw - 16px);max-height:calc(100dvh - 16px)}.radio-head{gap:6px}.radio-tools{gap:5px}#radio-view .radio-tools button{padding:6px 9px}}

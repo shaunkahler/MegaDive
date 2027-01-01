@@ -1,0 +1,115 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {ALL_STATIONS,normalizeRadioCatalog,RadioQueue,balancedQueue,loadRadioCatalog,playableIds,youtubeURL} from '../dist/radio-catalog.js';
+import {createActivity} from '../dist/radio-activity.js';
+import {createOfficialRadioPlayer,youtubeEmbedURL} from '../dist/radio-player.js';
+import {handleMedia} from '../worker/media.js';
+
+const input={schema_version:1,stations:[
+ {id:'quiet',name:'Quiet',description:'Night',track_ids:['a','b','c'],original_track_ids:['b','c','a','b']},
+ {id:'drive',name:'Drive',description:'Fast',track_ids:['a','d','e','f']},
+ {id:'empty',name:'Empty',track_ids:['c']}
+],tracks:{
+ a:{title:'A',artist:'AA',video_id:'AbCdEfGhIj1'},b:{title:'B',artist:'BB',video_id:'AbCdEfGhIj2'},c:{title:'C',artist:'CC'},
+ d:{title:'D',artist:'DD',video_id:'AbCdEfGhIj4'},e:{title:'E',artist:'EE',video_id:'AbCdEfGhIj5'},f:{title:'F',artist:'FF',video_id:'AbCdEfGhIj6'}
+}};
+const cat=()=>normalizeRadioCatalog(input),rng=()=>.7;
+test('radio preserves unresolved records and original order, validates all IDs',()=>{
+ const c=cat();assert.equal(Object.keys(c.tracks).length,6);
+ assert.equal(c.tracks.c.video_id,null);
+ assert.deepEqual(playableIds(c,c.stations[0]),['a','b']);
+ assert.deepEqual(playableIds(c,c.stations[0],'original'),['b','a','b']);
+ assert.throws(()=>normalizeRadioCatalog({...input,tracks:{...input.tracks,a:{...input.tracks.a,video_id:'https://example.test'}}}));
+ assert.throws(()=>normalizeRadioCatalog({...input,stations:[{id:'one',name:'bad',track_ids:['no-such-track']}]}));
+ assert.throws(()=>youtubeURL('https://example.test'));
+ assert.equal(youtubeURL('AbCdEfGhIj1'),'https://www.youtube.com/watch?v=AbCdEfGhIj1');
+});
+test('station shuffle exhausts before reusing tracks; failed candidates skip without loops',()=>{
+ const q=new RadioQueue(cat(),rng);
+ const first=q.select('quiet'),second=q.next();assert.notEqual(first.id,second.id);
+ const repeated=q.next();assert.notEqual(second.id,repeated.id);
+ q.reject('a');q.reject('b');assert.equal(q.next(),null);assert.equal(q.current(),null);
+ const empty=q.select('empty');assert.equal(empty,null);assert.equal(q.next(),null)
+});
+test('balanced all-mode avoids overlap repeats; small station gets a selection in first round',()=>{
+ const c=cat(),ids=balancedQueue(c,rng);
+ assert.equal(ids.length,5);assert.equal(new Set(ids).size,5);
+ assert(ids.slice(0,2).some(id=>c.stations[0].track_ids.includes(id)));
+ assert(ids.slice(0,2).some(id=>c.stations[1].track_ids.includes(id)));
+ const q=new RadioQueue(c,rng);q.select(ALL_STATIONS,'original');assert.equal(q.mode,'shuffle')
+});
+test('original order preserves duplicate entries; next/previous and private local state restore',()=>{
+ const c=cat(),q=new RadioQueue(c,rng);assert.equal(q.select('quiet','original').id,'b');
+ assert.equal(q.next().id,'a');assert.equal(q.previous().id,'b');
+ q.next();q.next();assert.equal(q.current().id,'b');
+ const state=q.snapshot(),restored=new RadioQueue(c,rng);assert(restored.restore(state));assert.deepEqual(restored.snapshot(),state);
+ assert(!restored.restore({...state,bag:['c']}))
+});
+test('radio catalog only loads on same origin; missing catalog is empty',async()=>{
+ let got;
+ assert.deepEqual((await loadRadioCatalog(async (url,options)=>{got={url,options};return new Response('',{status:404})})).stations,[]);
+ assert.equal(got.url,'/api/media/radio');assert.equal(got.options.credentials,'same-origin');assert.equal(got.options.cache,'no-store');
+ await assert.rejects(()=>loadRadioCatalog(async()=>new Response('',{status:403})),/unavailable/);
+});
+test('select station only queues metadata, explicit play starts, ended advances, hide stops',async()=>{
+ let started=0,stopped=0;const values=new Map(),activity=createActivity({
+  update(){},loadRadio:async()=>cat(),random:rng,radioPlayStart(){started++},stopRadioPlayer(){stopped++},
+  storage:{getItem:k=>values.get(k),setItem:(k,v)=>values.set(k,v)}
+ });
+ activity.focus();await new Promise(r=>setImmediate(r));
+ activity.action('station','quiet');
+ assert.equal(started,0);assert(!activity.radioView().showPlayer);
+ const id=activity.radioView().current.id;activity.action('play');assert.equal(started,1);assert(activity.radioView().showPlayer);
+ const epoch=activity.radioView().trackEpoch;
+ activity.action('player-event',{type:'playing',epoch});assert(activity.radioView().playing);
+ activity.action('pause');assert.equal(activity.radioView().command,'pause');
+ activity.action('play');activity.action('player-event',{type:'ended',epoch});assert.notEqual(activity.radioView().current.id,id);
+ activity.action('player-event',{type:'playing',epoch});assert(!activity.radioView().playing,'stale event ignored');
+ activity.park();assert(!activity.radioView().showPlayer);assert(stopped>0);assert(values.size)
+});
+test('immersive Play uses the official page, never a hidden/texture player',async()=>{
+ let url,started=0;const a=createActivity({update(){},loadRadio:async()=>cat(),immersive:()=>true,radioPlayStart(){started++},openOfficialRadio:u=>url=u,random:rng});
+ a.focus();await new Promise(r=>setImmediate(r));a.action('station','quiet');assert(!url);a.action('play');
+ assert.equal(started,1);assert(url.startsWith('https://www.youtube.com/watch?v='));assert(!a.radioView().showPlayer);
+});
+test('player keeps native controls, validated origin, and no initial autoplay parameter',()=>{
+ const url=new URL(youtubeEmbedURL('AbCdEfGhIj1','https://example.test'));
+ assert.equal(url.hostname,'www.youtube.com');assert.equal(url.pathname,'/embed/AbCdEfGhIj1');
+ assert.equal(url.searchParams.get('origin'),'https://example.test');
+ assert.equal(url.searchParams.get('controls'),'1');assert.equal(url.searchParams.get('enablejsapi'),'1');assert.equal(url.searchParams.get('autoplay'),null)
+});
+test('official player lifecycle checks visibility and ignores stale callbacks',async()=>{
+ let hooks,played=0,paused=0,destroyed=0,events=[];
+ const node=()=>({getBoundingClientRect:()=>({width:400,height:225,left:0,right:400,top:0,bottom:225})});
+ const host={hidden:false,append(n){this.n=n},replaceChildren(){this.n=null}};
+ const doc={hidden:false,createElement:node,addEventListener(){},removeEventListener(){},documentElement:{clientWidth:800,clientHeight:600}};
+ const win={location:{origin:'https://example.test'},innerWidth:800,innerHeight:600,addEventListener(){},removeEventListener(){}};
+ const api=createOfficialRadioPlayer(host,e=>events.push(e),{win,doc,apiLoader:async()=>({Player:class {
+  constructor(frame,opts){hooks=opts.events}playVideo(){played++}pauseVideo(){paused++}destroy(){destroyed++}
+ }})});
+ api.load('AbCdEfGhIj1',3);await new Promise(r=>setImmediate(r));hooks.onReady();assert.equal(played,1);
+ hooks.onStateChange({data:1});assert.deepEqual(events.at(-1),{type:'playing',epoch:3});
+ api.pause();assert.equal(paused,1);hooks.onStateChange({data:0});assert.equal(events.length,1);
+ const stale=hooks;api.stop();stale.onStateChange({data:1});assert.equal(events.length,1);assert.equal(destroyed,1);assert.equal(host.n,null)
+});
+function bucket(){const items=new Map();return {items,put:async(k,b)=>{items.set(k,b);return {}},get:async k=>items.has(k)?{body:items.get(k)}:null}}
+const origin='https://owner.test',serviceKey='r'.repeat(40),romKey='g'.repeat(40);
+test('fixed radio route rejects anonymous/other users and unrelated ROM credentials',async()=>{
+ const b=bucket(),env={BUCKET:b,MEGADIVE_RADIO_UPLOAD_KEY:serviceKey,MEGADIVE_SERVICE_UPLOAD_KEY:romKey,MEGADIVE_RADIO_OWNER_EMAIL:'owner@example.test'};
+ const get=(path='/api/media/radio',headers={})=>handleMedia(new Request(origin+path,{headers}),env);
+ const write=(key,headers={},data=input)=>handleMedia(new Request(origin+'/api/media/service/radio',{method:'POST',headers:{'X-MegaDive-Upload-Key':key,'Content-Type':'application/json',...headers},body:JSON.stringify(data)}),env);
+ assert.equal((await get()).status,403);
+ assert.equal((await get('/api/media/radio',{'oai-authenticated-user-id':'x','oai-authenticated-user-email':'other@example.test'})).status,403);
+ assert.equal((await get('/api/media/radio',{'oai-authenticated-user-email':'owner@example.test'})).status,403);
+ assert.equal((await write(romKey)).status,403);
+ for(const headers of [{Origin:origin},{Cookie:'demo=1'},{'oai-authenticated-user-id':'x'}])assert.equal((await write(serviceKey,headers)).status,403);
+ assert.equal((await write(serviceKey,{}, {...input,stations:[{id:'broken',name:'Broken',track_ids:['missing']}]})).status,400);
+ assert.equal(b.items.size,0);
+ const upload=await write(serviceKey);assert.equal(upload.status,201);assert.deepEqual(await upload.json(),{ok:true,stations:3,tracks:6,linked:5});
+ assert.deepEqual([...b.items.keys()],['radio/catalog-v1.json']);
+ const response=await get('/api/media/radio',{'oai-authenticated-user-id':'owner','oai-authenticated-user-email':'owner@example.test'});
+ assert.equal(response.status,200);assert.equal(response.headers.get('Cache-Control'),'private, no-store');assert.equal((await response.json()).tracks.c.video_id,null);
+ const service=await get('/api/media/service/radio',{'X-MegaDive-Upload-Key':serviceKey});assert.equal(service.status,200);
+ assert.equal((await get('/api/media/service/radio',{'X-MegaDive-Upload-Key':romKey})).status,403);
+ const romUpload=await handleMedia(new Request(origin+'/api/media/service/games?name=game.nes',{method:'POST',headers:{'X-MegaDive-Upload-Key':serviceKey},body:'x'}),env);assert.equal(romUpload.status,403)
+});

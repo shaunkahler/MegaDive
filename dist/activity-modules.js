@@ -2,7 +2,8 @@
 // request executable modules, sandbox access or controller capture.
 const loaders=Object.freeze({
  'md.retro':()=>import('./retro-activity.js'),
- 'md.soundcloud':()=>import('./soundcloud-activity.js')
+ 'md.soundcloud':()=>import('./soundcloud-activity.js'),
+ 'md.radio':()=>import('./radio-activity.js')
 });
 export class ActivityModules {
  constructor(host,load=loaders){this.host=host;this.loaders=load;this.entries=new Map()}

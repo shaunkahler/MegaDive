@@ -14,6 +14,7 @@ const path=v=>{if(typeof v!=='string'||v.length>100||!v.split('.').every(k=>!for
 const clean=(v,max=1800)=>String(v??'').replace(/[\x00-\x08\x0b-\x1f\x7f\u202a-\u202e\u2066-\u2069]/g,'').slice(0,max);
 export const BUILTIN_ACTIVITIES=Object.freeze([
  {id:'md.retro',name:'Library',icon:'play',description:'Games and videos on one shelf. Select a cover to play.'},
+ {id:'md.radio',name:'Radio',icon:'music',description:'Your mood-based stations and a balanced shuffle across them.'},
  {id:'md.soundcloud',name:'SoundCloud',icon:'music',description:'Independent background music player.'},
  {id:'md.tv',name:'TV',icon:'play',description:'Place a video screen in your world.'},
  {id:'md.arcade',name:'Circuit Run',icon:'play',description:'Tiny offline arcade puzzle, loaded on demand.'},

@@ -19,7 +19,7 @@ function world(native,canWrite=true,wifiController=true,startMode='address'){
   const window={addEventListener:no,open:(...a)=>opens.push(a)};
   const context=vm.createContext({
     createSpatialRuntime:()=>({switchWorld:id=>({blocks:[],bounds:21,spawn:[0,6],title:id}),setPanel:no,markBoardDirty:no,markDockDirty:no,setLoop:no,render:no,loadObjects:no,selectObject:no,toast:no}),
-    ...require('../dist/radial-menu.js'),...require('../dist/lounge.js'),...core,...activityCore,...activityUI,...modules,...input,...isolated,...widget,createMediaScreen,createPhoneMedia:()=>({render:()=>false,hide:no}),createCreatorUI,AssetLibrary:class{},
+    ...require('../dist/radial-menu.js'),...require('../dist/lounge.js'),...core,...activityCore,...activityUI,...modules,...input,...isolated,...widget,createMediaScreen,createPhoneMedia:()=>({render:()=>false,hide:no}),createRadioView:()=>({render:()=>false,hide:no}),createCreatorUI,AssetLibrary:class{},
     panelRayHit:()=>null,summonPose:(head,yaw,d)=>({x:head[0]-Math.sin(yaw)*d,y:head[1],z:head[2]-Math.cos(yaw)*d,yaw,visible:true}),
     TurnController:class {reset(){} update(){return 0}},turnAroundHead:no,
     WORLDS:[{id:'coast',title:'The overlook',description:'Coast'},{id:'studio',title:'The studio',description:'Studio'}],
@@ -309,7 +309,7 @@ test('thumb-rest world turn setting and game mapping persist through distinct pr
 
 test('directional menus open activities, hide irrelevant options and resume sessions',()=>{
  const w=world(false,true,true,'activities');
- assert.equal(w.run('zone({x:555,y:-600}).id'),'act:open:md.soundcloud');
+ assert.equal(w.run('zone({x:555,y:-600}).id'),'act:open:md.radio');
  w.run("clickBoard('wheel-action:games')");
  assert.equal(w.run('activities.active().app.id'),'md.retro');
  w.run("activities.launcher()");
