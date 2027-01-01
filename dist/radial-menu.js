@@ -1,6 +1,6 @@
 // World-space menu. Drawing and picking share the same polar coordinates.
 const TAU=2*Math.PI, CX=540,CY=324, RADIUS=208,DEAD=86,BACK=49;
-const colors=['#ffce74','#ffa0b8','#84e2ff','#c5acff','#8df2be','#ffb693','#a6baff','#e3efff'];
+const colors=['#ffce74','#ffa0b8','#84e2ff','#c5acff','#8df2be','#ffb693','#a6baff','#e3efff','#f6dfb3'];
 const item=(label,icon,id)=>({label,icon,id});
 const group=(label,icon,key)=>item(label,icon,'wheel:'+key);
 const app=(label,icon,key)=>item(label,icon,'act:open:md.'+key);
@@ -8,7 +8,7 @@ const root=[group('Games','game','games'),group('Media','music','media'),app('Br
 const titles={home:'Menu',games:'Games',media:'Media',files:'Files',worlds:'Worlds',create:'Create',settings:'Settings',apps:'More',pins:'Pinned',running:'Running',installed:'Installed',object:'Object'};
 const iconMap={timer:'timer',ai:'spark',note:'note',web:'globe',world:'world',create:'cube',board:'grid',files:'folder',settings:'gear',play:'game',map:'map',music:'music',app:'apps',chat:'chat',chart:'bars'};
 function appItem(entry){return item(entry.name,iconMap[entry.icon]||'apps','act:open:'+entry.id)}
-export function menuItems(key,{registry,running=[],editing=false,native=false,page=0}={}){
+export function menuItems(key,{registry,running=[],editing=false,native=false,page=0,seated=false}={}){
  const list=registry?.list()||[],get=id=>registry?.get(id),pins=registry?.state.pinned||[];
  const library=item('Manage apps','list','act:library'),settings=app('Preferences','gear','settings');
  switch(key){
@@ -26,14 +26,14 @@ export function menuItems(key,{registry,running=[],editing=false,native=false,pa
   const a=list.filter(e=>!e.id.startsWith('md.')),start=page*6;
   return [...a.slice(start,start+6).map(appItem),...(start?[item('Previous','back','wheel-page:prev')]:[]),...(a.length>start+6?[item('More','more','wheel-page:next')]:[])]
  }
- default:return root
+ default:return seated?[...root,item('Stand up','stand','wheel-action:stand')]:root
  }
 }
 export function layoutWheel(key,state){
  const items=menuItems(key,state),step=TAU/Math.max(items.length,1);
  return {key,title:titles[key],step,items:items.map((e,i)=>{
   const angle=i*step-Math.PI/2;
-  return {...e,angle,x:CX+Math.cos(angle)*RADIUS,y:CY+Math.sin(angle)*RADIUS,color:colors[i]}
+  return {...e,angle,x:CX+Math.cos(angle)*RADIUS,y:CY+Math.sin(angle)*RADIUS,color:colors[i%colors.length]}
  }),hub:key==='home'?'wheel:close':'wheel:back'}
 }
 // The plane is projected past the visible artwork. There are no gaps between
@@ -92,6 +92,7 @@ function icon(c,name,x,y,size,color){
  case 'wave':case 'bars':[7,14,21,28,35,42].forEach((v,i)=>{const h=[5,12,18,9,15,7][i];line(v,24-h,v,24+h)});break;
  case 'layers':line(4,16,24,5,44,16,24,26,4,16);line(4,24,24,34,44,24);line(4,32,24,42,44,32);break;
  case 'bolt':line(28,4,8,27,22,27,19,44,40,19,26,19,28,4);break;
+ case 'stand':circle(24,8,4);line(24,13,24,28,12,43);line(24,28,36,43);line(14,21,24,16,34,21);break;
  case 'home':line(4,22,24,5,44,22);line(10,18,10,41,20,41,20,29,28,29,28,41,38,41,38,18);break;
  case 'timer':circle(24,27,16);line(19,4,29,4);line(24,11,24,4);line(24,27,31,19);break;
  case 'folder':line(5,39,5,9,19,9,24,15,43,15,43,39,5,39);break;

@@ -2,6 +2,7 @@ import {layoutWheel,wheelHit,drawWheel,PointerOwner} from './radial-menu.js';
 import {createSpatialRuntime} from './spatial-runtime.js';
 import {panelRayHit,summonPose,TurnController,turnAroundHead} from './spatial-controls.js';
 import {WORLDS} from './world-layout.js';
+import {seatedPose,standingPose,saveStandingPose,seatedMediaPose,hitFurniture} from './lounge.js';
 import {WorldCatalog,createSDK,createObject,decodeCatalog,worldSpec,FORMAT,clampScale} from './platform-core.js';
 import {AssetLibrary} from './asset-library.js';
 import {createCreatorUI} from './creator-ui.js';
@@ -31,6 +32,7 @@ try{runtime=createSpatialRuntime(canvas,board,dockBoard)}catch(e){$('fatal').hid
 let worldId='coast';
 try{if(sessionStorage.getItem('megadive-world')==='studio')worldId='studio'}catch{}
 let activeWorld=runtime.switchWorld(worldId),blocks=activeWorld.blocks;
+let seated=null,tvAnchor=null,localViewer=null,needsSeatAnchor=false;
 const panel={x:0,y:1.68,z:2.9,w:3.72,h:2.232,yaw:0,visible:true};
 let wheelKey='home',wheelPage=0,wheel=null,wheelKeyboard=false;
 const radialKey=mode=>mode==='activities'?wheelKey:mode==='create'?'create':mode==='object'&&catalog.selected&&catalog.current.objects.some(o=>o.id===catalog.selected)?'object':null;
@@ -108,7 +110,7 @@ async function restoreCatalog(){
 }
 function syncWorld(force=false){
  if(!catalogReady)return;const doc=catalog.current,changed=force||worldId!==doc.id||sceneBase!==doc.base;
- if(changed){worldId=doc.id;sceneBase=doc.base;activeWorld=runtime.switchWorld(doc.base);blocks=activeWorld.blocks;activeWorld.spawn=[doc.spawn[0],doc.spawn[2]];const p=catalog.state.poses[doc.id];player={x:p?.x??doc.spawn[0],y:0,z:p?.z??doc.spawn[2],yaw:p?.yaw??0,pitch:p?.pitch??0};const d=Math.hypot(player.x,player.z);if(d>activeWorld.bounds){player.x*=activeWorld.bounds/d;player.z*=activeWorld.bounds/d}headPose=null;needsXRSummon=!!session;creator?.worldChanged();grab=null;fallbackVY=0;pendingMovement={x:0,z:0};}
+ if(changed){clearSeat();tvAnchor=null;worldId=doc.id;sceneBase=doc.base;activeWorld=runtime.switchWorld(doc.base);blocks=activeWorld.blocks;activeWorld.spawn=[doc.spawn[0],doc.spawn[2]];const p=catalog.state.poses[doc.id];player={x:p?.x??doc.spawn[0],y:0,z:p?.z??doc.spawn[2],yaw:p?.yaw??0,pitch:p?.pitch??0};const d=Math.hypot(player.x,player.z);if(d>activeWorld.bounds){player.x*=activeWorld.bounds/d;player.z*=activeWorld.bounds/d}headPose=null;needsXRSummon=!!session;creator?.worldChanged();grab=null;fallbackVY=0;pendingMovement={x:0,z:0};}
  activeWorld.title=doc.title;activeWorld.spawn=[doc.spawn[0],doc.spawn[2]];
  runtime.loadObjects?.(doc,id=>assetStore.load(id));runtime.selectObject?.(creator?.state.editing?catalog.selected:'');
  if(changed){media.worldChanged();if(panel.visible&&!session)summonPanel()}
@@ -148,11 +150,12 @@ creator=createCreatorUI(catalog,{
  importFile:pickImport,download:downloadWorld,requestNavigation,ai:aiRequest,browser:()=>focusBrowser(),jump:()=>jumpPlayer(),
  modeChanged:on=>{document.body.classList.toggle('editing',on);runtime.selectObject?.(on?catalog.selected:'')},
  hideObject:id=>runtime.hideObject?.(id),showObject:id=>runtime.showObject?.(id),spinObject:id=>runtime.spinObject?.(id),
- mount:o=>{player.x=o.position[0];player.z=o.position[2];player.y=.4;hidePanel()},dismount:()=>{player.y=0}
+ mount:o=>{if(seated)standSeat();player.x=o.position[0];player.z=o.position[2];player.y=.4;hidePanel()},dismount:()=>{player.y=0}
 });
 const media=createMediaScreen({
  native:spatial,createVideo:()=>document.createElement('video'),createCanvas:()=>document.createElement('canvas'),
  pose:()=>{const head=session&&headPose?headPose.position:[player.x,1.68+(player.y||0),player.z],yaw=session&&headPose?headPose.heading:player.yaw;
+  if(tvAnchor)return {...tvAnchor.pose};if(seated)return seatedMediaPose(head,yaw);
   const angle=yaw-.63,p=summonPose(head,angle,4.6);return {...p,y:head[1]+.18,w:3.2,h:1.6,dockVisible:false}},
  set:(source,pose,kind)=>runtime.setMedia?.(source,pose,kind),clear:()=>runtime.clearMedia?.(),place:p=>runtime.placeMedia?.(p),dirty:()=>runtime.markMediaDirty?.(),
  browserFocused:browserMode,openBrowser:()=>focusBrowser(),openTV:()=>activities.open('md.tv'),
@@ -160,14 +163,14 @@ const media=createMediaScreen({
  notify:creatorMessage,update:()=>{if(activities?.active()?.app.id==='md.tv')drawBoard()}
 });
 function openYouTubeURL(url){if(!spatial)throw Error('YouTube needs the Android companion');summonPanel('address');navigateInWorld(url)}
-const mediaHost={status:media.status,playURL:raw=>{let url;try{url=new URL(raw)}catch{}if(url?.protocol==='https:'&&!url.username&&!url.password&&['youtube.com','www.youtube.com','m.youtube.com','youtu.be'].includes(url.hostname))return openYouTubeURL(url.href);media.playURL(raw);hidePanel()},chooseFile:()=>{$('video-file').click()},toggle:media.toggle,stop:media.stop,recenter:media.recenter,
+const mediaHost={status:media.status,playURL:raw=>{let url;try{url=new URL(raw)}catch{}if(url?.protocol==='https:'&&!url.username&&!url.password&&['youtube.com','www.youtube.com','m.youtube.com','youtu.be'].includes(url.hostname))return openYouTubeURL(url.href);media.playURL(raw);hidePanel()},chooseFile:()=>{$('video-file').click()},toggle:media.toggle,stop:media.stop,recenter:()=>{tvAnchor=null;media.recenter()},
  youtube:topic=>openYouTubeURL(topic?'https://www.youtube.com/results?search_query='+encodeURIComponent(topic):'https://www.youtube.com/'),
  browser:()=>focusBrowser()};
 const gameKeys=new Set(),heldKeys=new Set();let touchMask=0;
 const gameInput=new InputRouter(owner=>{
   keys.clear();gameKeys.clear();touchMask=0;releaseStick();turns.reset();faceState.clear();endGrab(true);pendingMovement={x:0,z:0};fallbackVY=0;flightBoost=false;
   document.body.classList.toggle('game-focus',!!owner);$('retro-pad').hidden=!owner||!!session;
-  if(owner){hover='';$('platform-status').textContent=''}
+  if(owner){hover='';runtime.setFurnitureCue?.(null);$('platform-status').textContent=''}
   drawBoard()
 });
 function downloadLocal(blob,name){const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name.replace(/[^a-zA-Z0-9._-]/g,'_');document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),15000)}
@@ -196,6 +199,23 @@ function pickLocal(state,done,fail){
   input.value='';picker.hidden=true
  }
 }
+function pickOnlineFiles(done,fail){
+ const picker=$('online-picker'),input=$('online-input'),cancel=$('online-picker-cancel');
+ input.value='';picker.hidden=false;
+ let active=true;
+ const finish=files=>{if(active)done(files)};
+ const onChange=()=>{const files=Array.from(input.files||[]);input.value='';finish(files)};
+ const onCancel=()=>finish([]);
+ input.addEventListener('change',onChange);input.addEventListener('cancel',onCancel);cancel.addEventListener('click',onCancel);
+ if(session){
+  // Quest's native file chooser is not reliably visible in an immersive session.
+  // Stay on this exact page and leave the real file input ready for the next tap.
+  session.end().catch(()=>{if(active)fail(Error('Exit VR to choose files.'))})
+ }else{
+  try{if(typeof input.showPicker==='function')input.showPicker();else input.click()}catch{ /* The visible input accepts a fresh tap. */ }
+ }
+ return ()=>{active=false;input.removeEventListener('change',onChange);input.removeEventListener('cancel',onCancel);cancel.removeEventListener('click',onCancel);input.value='';picker.hidden=true}
+}
 const deviceFiles=spatial?{
  list:id=>bridgeGet('/api/files?id='+encodeURIComponent(id)),
  async read(entry){
@@ -210,6 +230,12 @@ const modules=new ActivityModules({
  update:()=>{if(panel.visible&&boardMode==='activity')drawBoard()},
  edit:(key,label,value)=>beginEditor('activityField',{appId:activities.active().app.id,key,label,max:2000},value),
  deviceFiles,pickLocal,leaveVR:()=>session.end(),
+ onlineGames:!spatial&&location.protocol==='https:'?{
+  choose:pickOnlineFiles,
+  async upload(files,options){const {uploadGameFiles}=await import('./rom-upload.js');return uploadGameFiles(files,options)},
+  async list(){const r=await fetch('/api/media/games',{cache:'no-store',credentials:'same-origin'});if(!r.ok)throw Error('Online library unavailable.');return (await r.json()).items},
+  async read(entry){const r=await fetch('/api/media/games/'+entry.id+'?etag='+encodeURIComponent(entry.etag),{cache:'no-store',credentials:'same-origin'});if(!r.ok)throw Error('Could not download game. Refresh the library.');const bytes=await r.arrayBuffer();if(bytes.byteLength!==entry.size||bytes.byteLength>16*1024*1024)throw Error('Unexpected game size.');return new File([bytes],entry.name)}
+ }:null,
  download:downloadLocal
 });
 activities=createActivityUI(catalog,{media:mediaHost,modules,
@@ -405,7 +431,7 @@ function drawBoard(){
   if(!key)announceChoice();
   if(!panel.visible){wheel=null;return}
   if(key){
-    wheel=layoutWheel(key,{registry:activities.registry,running:activities.running(),editing:creator.state.editing,native:spatial,page:wheelPage});
+    wheel=layoutWheel(key,{registry:activities.registry,running:activities.running(),editing:creator.state.editing,native:spatial,page:wheelPage,seated:!!seated});
     announceChoice(hover==='wheel:back'?'Back':wheel.items.find(t=>t.id===hover)?.label);
     drawWheel(ctx,wheel,hover);runtime.markBoardDirty();return
   }
@@ -588,9 +614,9 @@ try{const p=new URL(/^https?:\/\//i.test(v)?v:(!/\s/.test(v)&&v.includes('.')?'h
 return'https://www.google.com/search?q='+encodeURIComponent(v)}
 function storePose(){
  if(!catalogReady)return;
- const serial=JSON.stringify([worldId,player.x.toFixed(2),player.z.toFixed(2),player.yaw.toFixed(3),player.pitch.toFixed(3)]);
- if(serial!==poseSignature){poseSignature=serial;catalog.setPose(player)}
- try{sessionStorage.setItem('megadive-home',JSON.stringify({x:player.x,z:player.z,yaw:player.yaw,pitch:player.pitch}))}catch{}
+ const saved=saveStandingPose(seated,player),serial=JSON.stringify([worldId,saved.x.toFixed(2),saved.z.toFixed(2),saved.yaw.toFixed(3),saved.pitch.toFixed(3)]);
+ if(serial!==poseSignature){poseSignature=serial;catalog.setPose(saved)}
+ try{sessionStorage.setItem('megadive-home',JSON.stringify({x:saved.x,z:saved.z,yaw:saved.yaw,pitch:saved.pitch}))}catch{}
 }
 let navigating=false,launchURL='';
 const launch=$('launch'),launchLink=$('launch-link'),launchSame=$('launch-same'),launchStatus=$('launch-status');
@@ -637,6 +663,7 @@ function clickBoard(id,hit){
   }
   if(id.startsWith('wheel-page:')){wheelPage=Math.max(0,wheelPage+(id.endsWith('next')?1:-1));hover='';drawBoard();return}
   if(id==='wheel-action:home'){reset();hidePanel();return}
+  if(id==='wheel-action:stand'){standSeat();return}
   if(id==='wheel-action:video'){mediaHost.chooseFile();return}
   if(id==='wheel-action:youtube'){mediaHost.youtube('');return}
   if(id==='wheel-action:controllers'){
@@ -715,11 +742,38 @@ function clickBoard(id,hit){
   drawBoard()
 }
 let player={x:activeWorld.spawn[0],y:0,z:activeWorld.spawn[1],yaw:0,pitch:0};
-function reset(){gameInput.release();player={x:activeWorld.spawn[0],y:0,z:activeWorld.spawn[1],yaw:0,pitch:0};fallbackVY=0;pendingMovement={x:0,z:0};storePose()}
+function seatUI(){document.body.classList.toggle('seated',!!seated);const button=$('jump-button');button.textContent=seated?'Stand':'Jump';button.setAttribute('aria-label',seated?'Stand up':'Jump or jetpack boost')}
+function clearSeat(){seated=null;needsSeatAnchor=false;runtime.setFurnitureCue?.(null);seatUI()}
+function clearMovement(){pendingMovement={x:0,z:0};fallbackVY=0;flightBoost=false;keys.clear();releaseStick();turns.reset()}
+function sitAt(seat){
+ if(gameInput.owner||creator.state.editing||creator.state.mounted||creator.state.equipped||session&&!localViewer)return false;
+ if(seated?.id===seat.id){standSeat();return true}
+ hidePanel();seated=seat;tvAnchor=null;player=seatedPose(seat,session?localViewer:undefined,session?baseHeight:0);clearMovement();seatUI();
+ if(session)headPose={position:seat.eye.slice(),heading:seat.yaw};
+ creatorMessage('Seated · Menu → Stand up');storePose();return true;
+}
+function standSeat(){
+ if(!seated||gameInput.owner)return false;
+ const seat=seated;player=standingPose(seat,player,session?localViewer??undefined:undefined);clearSeat();tvAnchor=null;clearMovement();hidePanel();
+ if(session&&localViewer)headPose={position:[seat.stand[0],localViewer.position[1]+baseHeight,seat.stand[2]],heading:player.yaw+localViewer.heading};
+ creatorMessage('Standing');storePose();return true;
+}
+function furnitureChoice(ray){
+ if(creator.state.editing||creator.state.mounted||creator.state.equipped)return null;
+ const target=hitFurniture(activeWorld,ray);if(!target)return null;
+ const object=runtime.hitObject?.(ray,target.t);return object&&object.t<target.t?null:target;
+}
+function selectFurniture(hit){
+ if(hit.kind==='seat')return sitAt(hit.target);
+ tvAnchor=hit.target;if(media.kind())media.recenter();activities.open('md.tv');return true;
+}
+
+function reset(){gameInput.release();clearSeat();tvAnchor=null;player={x:activeWorld.spawn[0],y:0,z:activeWorld.spawn[1],yaw:0,pitch:0};fallbackVY=0;pendingMovement={x:0,z:0};storePose()}
 function move(dx,dz){pendingMovement.x+=dx;pendingMovement.z+=dz}
-function jumpPlayer(){if(gameInput.owner||creator.state.mounted)return;if(!runtime.jump?.(!!creator.state.equipped)&&(player.y<.02||creator.state.equipped))fallbackVY=creator.state.equipped?3.8:4.2}
+function jumpPlayer(){if(gameInput.owner||creator.state.mounted)return;if(seated){standSeat();return}if(!runtime.jump?.(!!creator.state.equipped)&&(player.y<.02||creator.state.equipped))fallbackVY=creator.state.equipped?3.8:4.2}
 function advancePlayer(dt){
  const dx=pendingMovement.x,dz=pendingMovement.z;pendingMovement={x:0,z:0};
+ if(seated){fallbackVY=0;runtime.seatedStep?.(dt);return}
  const mounted=!!creator.state.mounted,flying=!!creator.state.equipped;
  const p=runtime.physicsStep?.(player,dx,dz,dt,{flying,boost:flightBoost,mounted:false});
  if(p){player.x=p.x;player.y=p.y;player.z=p.z}
@@ -732,7 +786,7 @@ function advancePlayer(dt){
  const d=Math.hypot(player.x,player.z);if(d>activeWorld.bounds){player.x*=activeWorld.bounds/d;player.z*=activeWorld.bounds/d}
  if(mounted){const o=catalog.current.objects.find(x=>x.id===creator.state.mounted);if(o)runtime.previewTransform?.(o.id,{position:[player.x,o.position[1],player.z],rotation:[0,player.yaw,0]})}
 }
-function locomotion(x,y,yaw,dt,speed=walkSpeed){let l=Math.hypot(x,y);if(l<.18)return;if(panel.visible&&wheel)hidePanel();let k=clamp((l-.18)/.82,0,1)/l*dt*speed;move((Math.cos(yaw)*x+Math.sin(yaw)*y)*k,(-Math.sin(yaw)*x+Math.cos(yaw)*y)*k)}
+function locomotion(x,y,yaw,dt,speed=walkSpeed){if(seated)return;let l=Math.hypot(x,y);if(l<.18)return;if(panel.visible&&wheel)hidePanel();let k=clamp((l-.18)/.82,0,1)/l*dt*speed;move((Math.cos(yaw)*x+Math.sin(yaw)*y)*k,(-Math.sin(yaw)*x+Math.cos(yaw)*y)*k)}
 
 const keys=new Set();
 let stickX=0,stickY=0,stickId=null,drag=null,focusPanel=false,mouseRay=null;
@@ -766,7 +820,7 @@ function activateWorld(id,persist=true){
 function cycleTab(){const modes=['activities','browser','worlds','create','explore','map','files','settings'],current=['address','page','pageKeys'].includes(boardMode)?'browser':boardMode==='wifi'?'settings':boardMode;
   const next=modes[(modes.indexOf(current)+1)%modes.length];summonPanel(next==='browser'?(requestedURL&&spatial?'page':'address'):next)}
 function leaveFocus(){focusPanel=false;document.body.classList.remove('scene-focus')}
-function selectRay(ray){if(gameInput.owner||gameInput.returnGate)return false;const hit=hitPanel(ray),mediaHit=media.hit(ray,panelRayHit);if(mediaHit&&!hit){media.select();return true}const item=zone(hit);if(item){clickBoard(item.id,hit);return true}if(panel.visible&&wheel){if(!session)hidePanel();return true}if(hit)return true;const obj=runtime.hitObject?.(ray,40);if(obj){if(creator.state.editing&&catalog.selected!==obj.id){creator.select(obj.id);summonPanel('object');return true}const used=creator.useObject(obj);if(creator.state.editing&&used)summonPanel('object');return used}if(creator.state.equipped&&!creator.state.editing)jumpPlayer();return false}
+function selectRay(ray){if(gameInput.owner||gameInput.returnGate)return false;const hit=hitPanel(ray),mediaHit=media.hit(ray,panelRayHit);if(mediaHit&&!hit){media.select();return true}const item=zone(hit);if(item){clickBoard(item.id,hit);return true}if(panel.visible&&wheel){if(!session)hidePanel();return true}if(hit)return true;const furniture=furnitureChoice(ray);if(furniture)return selectFurniture(furniture);const obj=runtime.hitObject?.(ray,40);if(obj){if(creator.state.editing&&catalog.selected!==obj.id){creator.select(obj.id);summonPanel('object');return true}const used=creator.useObject(obj);if(creator.state.editing&&used)summonPanel('object');return used}if(creator.state.equipped&&!creator.state.editing)jumpPlayer();return false}
 function beginGrab(ray,side){
  if(!creator.state.editing||wheel||hitPanel(ray))return false;const h=runtime.hitObject?.(ray,20),o=catalog.current.objects.find(o=>o.id===catalog.selected);
  if(grab&&side!==grab.side){grab.second=side;grab.twoStart=null;return true}
@@ -784,7 +838,7 @@ function endGrab(cancel=false){if(!grab)return;const g=grab;grab=null;if(cancel)
  if(JSON.stringify(g.original.position)!==JSON.stringify(g.last.position)||JSON.stringify(g.original.scale)!==JSON.stringify(g.last.scale))catalog.update(g.id,{position:g.last.position,scale:g.last.scale},'Grab / scale '+g.original.name)}
 
 window.addEventListener('keydown',e=>{
-  let k=e.key.toLowerCase();if(e.target.closest?.('#launch,#html-lab')||e.target.closest?.('#retro-picker')&&e.key!=='Escape')return;heldKeys.add(k);
+  let k=e.key.toLowerCase();if(e.target.closest?.('#launch,#html-lab,#online-picker')||e.target.closest?.('#retro-picker')&&e.key!=='Escape')return;heldKeys.add(k);
   if(gameInput.returnGate&&!gameInput.owner){e.preventDefault();return}
   if(gameInput.owner){if(k==='escape'||k==='q'){e.preventDefault();gameInput.release();return}e.preventDefault();if(Object.hasOwn(KEY_PAD,k))gameKeys.add(k);return}
   if(boardMode==='editor'&&editor&&!editorBusy){if((e.ctrlKey||e.metaKey)&&k==='v')return;if(e.key.length===1&&!e.ctrlKey&&!e.metaKey&&!e.altKey){e.preventDefault();editorInput(e.key);return}if(k==='backspace'){e.preventDefault();clickBoard('editor:back');return}if(k==='escape'){cancelEditor();return}if(k==='enter'&&['worldSource','writeText','activityField'].includes(editor.kind)){e.preventDefault();editorInput('\n');return}}
@@ -864,8 +918,10 @@ let last=0;let entering=false;
 function playerTransform(){return model(player.x,baseHeight+(player.y||0),player.z,1,1,1,player.yaw)}
 function rayFrom(frame,source){try{let p=frame.getPose(source.targetRaySpace,refSpace);if(!p)return null;let a=mm(playerTransform(),p.transform.matrix);return{o:pos(a),d:norm(forward(a)),side:source.handedness}}catch{return null}}
 function getStick(input){let a=input?.gamepad?.axes||[];return a.length>=4?[a[2]||0,a[3]||0]:[a[0]||0,a[1]||0]}
-function updateHead(frame){const pose=frame?.getViewerPose(refSpace);if(!pose)return null;const cam=mm(playerTransform(),pose.transform.matrix);headPose={position:pos(cam),heading:Math.atan2(-forward(cam)[0],-forward(cam)[2])};return pose}
+function updateHead(frame){const pose=frame?.getViewerPose(refSpace);if(!pose)return null;localViewer={position:pos(pose.transform.matrix),heading:Math.atan2(-forward(pose.transform.matrix)[0],-forward(pose.transform.matrix)[2])};if(needsSeatAnchor&&seated){player=seatedPose(seated,localViewer,baseHeight);needsSeatAnchor=false}const cam=mm(playerTransform(),pose.transform.matrix);headPose={position:pos(cam),heading:Math.atan2(-forward(cam)[0],-forward(cam)[2])};return pose}
 function updateHover(rays){
+ let furniture=null;if(!panel.visible)furniture=rays.map(furnitureChoice).filter(Boolean).sort((a,b)=>a.t-b.t)[0]||null;
+ runtime.setFurnitureCue?.(furniture,furniture?.kind==='seat'?(seated?.id===furniture.target.id?'Stand up':'Sit'):'Watch TV');
  if(!panel.visible)return;
  let next='';
  if(session&&wheel){
@@ -883,7 +939,7 @@ function frameLoop(t,frame){
     const inputs=Array.from(session.inputSources),l=inputs.find(i=>i.handedness==='left'),r=inputs.find(i=>i.handedness==='right');
     const neutral=gameInput.owner?xrGameNeutral(l,r,gameBindings):xrWorldNeutral(l,r,turnMode);
     if(gameInput.owner||!gameInput.worldReady(neutral)){
-      gameInput.sample(xrPad(l,r,gameBindings),neutral);runtime.render(player,baseHeight,true,[],t);periodic(t);return
+      runtime.setFurnitureCue?.(null);gameInput.sample(xrPad(l,r,gameBindings),neutral);runtime.render(player,baseHeight,true,[],t);periodic(t);return
     }
     const [lx,ly]=getStick(l),[rx]=getStick(r);
     const lr=l&&rayFrom(frame,l),h=lr&&hitPanel(lr);
@@ -906,12 +962,12 @@ function frameLoop(t,frame){
   const desktopMask=keyboardPad(gameKeys)|standardPad(pad)|touchMask;
   const desktopNeutral=desktopMask===0&&heldKeys.size===0&&keys.size===0;
   if(gameInput.owner||!gameInput.worldReady(desktopNeutral)){
-    gameInput.sample(desktopMask,desktopNeutral);runtime.render(player,0,false,[],t);periodic(t);return
+    runtime.setFurnitureCue?.(null);gameInput.sample(desktopMask,desktopNeutral);runtime.render(player,0,false,[],t);periodic(t);return
   }
   let x=clamp((keys.has('d')?1:0)-(keys.has('a')?1:0)+stickX,-1,1),y=clamp((keys.has('s')?1:0)-(keys.has('w')?1:0)+stickY,-1,1);
-  if(Math.hypot(x,y)>.18)leaveFocus();if(!grab)locomotion(x,y,player.yaw,dt,creator.state.mounted?walkSpeed*2.2:keys.has('shift')?walkSpeed*1.9:walkSpeed);flightBoost=!!(creator.state.equipped&&keys.has(' '));advancePlayer(dt);
+  if(!seated&&Math.hypot(x,y)>.18)leaveFocus();if(!grab)locomotion(x,y,player.yaw,dt,creator.state.mounted?walkSpeed*2.2:keys.has('shift')?walkSpeed*1.9:walkSpeed);flightBoost=!!(creator.state.equipped&&keys.has(' '));advancePlayer(dt);
   if(keys.has('arrowleft'))player.yaw+=dt*1.5;if(keys.has('arrowright'))player.yaw-=dt*1.5;if(keys.has('arrowup'))player.pitch=clamp(player.pitch+dt,-1.15,1.15);if(keys.has('arrowdown'))player.pitch=clamp(player.pitch-dt,-1.15,1.15);
-  const center=desktopRay(canvas.clientWidth/2,canvas.clientHeight/2),target=zone(hitPanel(center));if(!wheelKeyboard)updateHover(mouseRay?[desktopRay(...mouseRay)]:wheel?[]:[center]);canvas.style.cursor=hover&&panel.visible?'pointer':'';runtime.render(player,0,false,[],t);periodic(t);
+  const center=desktopRay(canvas.clientWidth/2,canvas.clientHeight/2),furniture=!panel.visible&&furnitureChoice(center),target=zone(hitPanel(center))||(furniture?{id:furniture.kind==='seat'?(seated?.id===furniture.target.id?'Stand up':'Sit'):'Watch TV'}:null);if(!wheelKeyboard)updateHover(mouseRay?[desktopRay(...mouseRay)]:wheel?[]:[center]);canvas.style.cursor=hover&&panel.visible||(!panel.visible&&mouseRay&&furnitureChoice(desktopRay(...mouseRay)))?'pointer':'';runtime.render(player,0,false,[],t);periodic(t);
   $('prompt').textContent=target?'Select · '+(target.id.startsWith('key:')?target.id.slice(4):target.id.startsWith('act:')?'activity':target.id):'';$('prompt').classList.toggle('visible',!!target&&!focusPanel&&!wheel);$('select').classList.toggle('targeted',!!target);$('reticle').classList.toggle('active',!!target);$('area').textContent=activeWorld.title;
 }
 function periodic(t){
@@ -927,11 +983,11 @@ async function enterVR(){
   try{
     if(!navigator.xr)throw Error('WebXR unavailable');started=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor','bounded-floor']});let type='local-floor';
     try{refSpace=await started.requestReferenceSpace(type);baseHeight=0}catch{type='local';refSpace=await started.requestReferenceSpace(type);baseHeight=1.65}
-    session=started;
-    started.addEventListener('end',()=>{gameInput.release();session=null;refSpace=null;headPose=null;last=0;hover='';endGrab(true);faceState.clear();document.body.classList.remove('immersive');if(panel.visible)summonPanel();storePose()});
+    session=started;needsSeatAnchor=!!seated;
+    started.addEventListener('end',()=>{gameInput.release();session=null;refSpace=null;headPose=null;localViewer=null;needsSeatAnchor=false;if(seated)player=seatedPose(seated);last=0;hover='';endGrab(true);faceState.clear();document.body.classList.remove('immersive');if(panel.visible)summonPanel();storePose()});
     started.addEventListener('selectstart',e=>{if(gameInput.owner||gameInput.returnGate)return;const ray=rayFrom(e.frame,e.inputSource);if(wheel&&panel.visible){pointers.pressed=e.inputSource.handedness;if(ray)updateHover([ray])}grabSuppress.delete(e.inputSource.handedness);if(ray&&beginGrab(ray,e.inputSource.handedness))grabSuppress.set(e.inputSource.handedness,performance.now()+60000)});
     started.addEventListener('selectend',e=>{pointers.pressed=null;if(gameInput.owner||gameInput.returnGate)return;if(grab&&(grab.side===e.inputSource.handedness||grab.second===e.inputSource.handedness)){const sides=[grab.side,grab.second];endGrab();for(const side of sides)if(side)grabSuppress.set(side,performance.now()+250)}});
-    started.addEventListener('select',e=>{if(gameInput.owner||gameInput.returnGate)return;if((grabSuppress.get(e.inputSource.handedness)||0)>performance.now())return;const ray=rayFrom(e.frame,e.inputSource);if(ray){if(wheel&&panel.visible){pointers.side=ray.side;updateHover([ray])}selectRay(ray)}});
+    started.addEventListener('select',e=>{if(gameInput.owner||gameInput.returnGate)return;if((grabSuppress.get(e.inputSource.handedness)||0)>performance.now())return;updateHead(e.frame);const ray=rayFrom(e.frame,e.inputSource);if(ray){if(wheel&&panel.visible){pointers.side=ray.side;updateHover([ray])}selectRay(ray)}});
     started.addEventListener('squeeze',e=>{if(gameInput.owner){if(e.inputSource.handedness==='right')gameInput.release();return}if(gameInput.returnGate)return;if(grab){endGrab(true);return}if(creator.releaseEquipment())return;updateHead(e.frame);const mode=e.inputSource.handedness==='left'?(creator.state.editing?'command':'settings'):'activities';const same=mode==='activities'?!!wheel:['command','create'].includes(mode)?boardMode===mode:mode==='settings'?(boardMode==='settings'||boardMode==='wifi'):['address','page','pageKeys'].includes(boardMode);
       if(panel.visible&&same)hidePanel();else if(mode==='activities')activities.launcher();else summonPanel(mode)});
     started.addEventListener('visibilitychange',()=>{gameInput.release();turns.reset();endGrab(true);faceState.clear()});

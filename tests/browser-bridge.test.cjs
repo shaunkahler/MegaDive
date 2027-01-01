@@ -13,13 +13,13 @@ function world(native,canWrite=true,wifiController=true,startMode='address'){
   const gl=new Proxy({}, {get(_,key){return typeof key==='string'&&key===key.toUpperCase()?1:()=>({});}});
   const ctx=new Proxy({}, {get(_,key){return key==='drawImage'?(...a)=>draws.push(a):no;}});
   const els=new Map();
-  const el=()=>({style:{},classList:{add:no,remove:no,toggle:no},addEventListener:no,clientWidth:1200,clientHeight:800,getContext:k=>k==='webgl2'?gl:ctx});
+  const el=()=>({style:{},classList:{add:no,remove:no,toggle:no},addEventListener:no,setAttribute:no,clientWidth:1200,clientHeight:800,getContext:k=>k==='webgl2'?gl:ctx});
   const document={body:el(),documentElement:{},getElementById:id=>{if(!els.has(id))els.set(id,el());return els.get(id)},createElement:el,addEventListener:no,hidden:false};
   const data=new Map();
   const window={addEventListener:no,open:(...a)=>opens.push(a)};
   const context=vm.createContext({
     createSpatialRuntime:()=>({switchWorld:id=>({blocks:[],bounds:21,spawn:[0,6],title:id}),setPanel:no,markBoardDirty:no,markDockDirty:no,setLoop:no,render:no,loadObjects:no,selectObject:no,toast:no}),
-    ...require('../dist/radial-menu.js'),...core,...activityCore,...activityUI,...modules,...input,...isolated,...widget,createMediaScreen,createCreatorUI,AssetLibrary:class{},
+    ...require('../dist/radial-menu.js'),...require('../dist/lounge.js'),...core,...activityCore,...activityUI,...modules,...input,...isolated,...widget,createMediaScreen,createCreatorUI,AssetLibrary:class{},
     panelRayHit:()=>null,summonPose:(head,yaw,d)=>({x:head[0]-Math.sin(yaw)*d,y:head[1],z:head[2]-Math.cos(yaw)*d,yaw,visible:true}),
     TurnController:class {reset(){} update(){return 0}},turnAroundHead:no,
     WORLDS:[{id:'coast',title:'The overlook',description:'Coast'},{id:'studio',title:'The studio',description:'Studio'}],
@@ -333,4 +333,22 @@ test('browser opens with shortcuts and defers the keyboard until field selection
  w.run("clickBoard('shift');clickBoard('key:a');clickBoard('address-keys')");
  assert.equal(w.run('address'),'A');
  assert(!w.run("zones.some(z=>z.id==='shift')"));
+});
+
+
+test('seating via the world ray anchors the player, keeps activities available, and restores movement from clear floor',()=>{
+ const w=world(false,true,true,'activities');
+ w.run(`hidePanel();activeWorld.seats=[{id:'demo-seat',label:'Couch',eye:[2,1.26,1],stand:[2,0,-.2],center:[2,.7,1],yaw:0,half:[.48,.38,.45],cue:[2,1.2,1]}];activeWorld.televisions=[];`);
+ assert.equal(w.run("selectRay({o:[2,1.5,-.5],d:[0,-.4705882353,.8823529412]})"),true);
+ assert.equal(w.run('seated.id'),'demo-seat');assert.equal(w.run('player.x'),2);assert(Math.abs(w.run('player.y')-(1.26-1.68))<1e-6);
+ const before=w.run('JSON.stringify(player)');w.run('locomotion(1,1,0,1);advancePlayer(.05)');assert.equal(w.run('JSON.stringify(player)'),before);
+ w.run("activities.open('md.retro')");assert.equal(w.run('seated.id'),'demo-seat');assert.equal(w.run('activities.active().app.id'),'md.retro');
+ w.run("hidePanel();activities.launcher();clickBoard('wheel-action:stand')");assert.equal(w.run('seated'),null);assert.equal(w.run('player.x'),2);assert.equal(w.run('player.z'),-.2);assert.equal(w.run('player.y'),0);
+});
+
+test('a fixed TV target opens the TV activity without moving the player',()=>{
+ const w=world(false,true,true,'activities');
+ w.run(`hidePanel();activeWorld.seats=[];activeWorld.televisions=[{id:'demo-tv',label:'Lounge TV',center:[0,1.25,2],yaw:0,half:[1,.55,.4],cue:[0,2,2],pose:{x:0,y:1.25,z:2.42,yaw:0,w:1.58,h:.74,frameWidth:1.58,frameHeight:.74,visible:true}}];`);
+ const before=w.run('JSON.stringify(player)');assert.equal(w.run("selectRay({o:[0,1.25,6],d:[0,0,-1]})"),true);
+ assert.equal(w.run('activities.active().app.id'),'md.tv');assert.equal(w.run('tvAnchor.id'),'demo-tv');assert.equal(w.run('JSON.stringify(player)'),before);
 });

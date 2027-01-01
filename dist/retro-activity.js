@@ -83,6 +83,55 @@ export function createActivity(api){
    }
   }catch(e){pickError(p,e)}
  }
+ async function onlineList(p){
+  p.busy=true;p.error='';api.update();
+  try{const items=await api.onlineGames.list();if(picker!==p)return;p.items=Array.isArray(items)?items.filter(x=>romCore(x.name)&&x.size>0&&x.size<=ROM_LIMIT):[];p.page=0;p.busy=false;api.update()}catch(e){pickError(p,e)}
+ }
+ async function onlineRead(p,index){
+  if(p.busy||p.selecting)return;const entry=p.items[index];if(!entry)return;
+  p.busy=true;p.error='';api.update();
+  try{accept(p,await api.onlineGames.read(entry))}catch(e){pickError(p,e)}
+ }
+ function openOnlineUpload(p){
+  if(p.busy||p.selecting||!api.onlineGames.choose)return;
+  p.selecting=true;p.error='';p.message='Choose games or ZIP.';api.update();
+  try{
+   p.cleanup=api.onlineGames.choose(files=>{
+    if(picker!==p)return;
+    const cleanup=p.cleanup;p.cleanup=null;cleanup?.();p.selecting=false;
+    if(files?.length)void uploadOnline(p,files);
+    else{p.message='';api.update()}
+   },e=>{if(picker===p){p.error=e.message||'Choose files to upload.';api.update()}});
+  }catch(e){p.selecting=false;pickError(p,e)}
+ }
+ async function uploadOnline(p,files){
+  if(picker!==p||p.busy)return;
+  const controller=new AbortController();
+  p.cleanup=()=>controller.abort();p.busy=true;p.error='';p.message='Preparing upload…';api.update();
+  try{
+   const result=await api.onlineGames.upload(files,{signal:controller.signal,progress:text=>{if(picker===p){p.message=text;api.update()}}});
+   if(picker!==p)return;
+   p.cleanup=null;p.message=result.summary;
+   await onlineList(p);
+   if(picker!==p)return;
+   if(result.errors?.length)p.error=result.summary+' · '+result.errors[0];
+   api.update()
+  }catch(e){if(picker===p){p.cleanup=null;pickError(p,e)}}
+ }
+ function drawOnline(p,{txt,btn,footer}){
+  txt('Online library',45,117,29,'#fff',600);
+  if(api.onlineGames.choose&&p.items.length)btn('module:upload-online','Upload',418,88,200,54,true);
+  btn('module:refresh-online','Refresh',635,88,205,54);
+  const n=p.page*5;
+  p.items.slice(n,n+5).forEach((entry,i)=>btn('module:online-entry:'+(n+i),entry.name,45,165+i*72,990,60,true));
+  if(n)btn('module:prev','Previous',45,545,200,54);
+  if(n+5<p.items.length)btn('module:next','Next',830,545,200,54);
+  if(!p.items.length&&!p.busy&&!p.selecting){
+   if(api.onlineGames.choose)btn('module:upload-online','Upload games or ZIP',255,277,570,82,true);
+   else txt('No online games yet',540,318,26,'#fff',600,'center');
+  }
+  footer(p.error||p.message||(p.busy?'Loading online games…':'Select a game to download and play.'));
+ }
  function drawSaved(p,{txt,btn,footer}){
   txt('On this device',45,117,29,'#fff',600);
   const n=p.page*5;
@@ -151,6 +200,7 @@ export function createActivity(api){
   const title=p.state?'Load state':'Choose ROM';
   btn('module:cancel-pick','Cancel',865,88,185,54);
   if(p.saved)return drawSaved(p,{txt,btn,footer});
+  if(p.online)return drawOnline(p,{txt,btn,footer});
   if(api.deviceFiles){
    const id=p.dir?.id||'';
    if(id)btn('module:up','Up',28,88,110,54);
@@ -214,6 +264,13 @@ export function createActivity(api){
    if(cmd==='cancel-pick'){cancelPick();api.update();return}
    if(picker){
     const p=picker;
+    if(p.online){
+     if(cmd==='upload-online')return openOnlineUpload(p);
+     if(cmd==='refresh-online'&&!p.busy&&!p.selecting){p.message='';return onlineList(p)}
+     if(cmd==='prev'||cmd==='next'){p.page=Math.max(0,Math.min(Math.max(0,Math.ceil(p.items.length/5)-1),p.page+(cmd==='prev'?-1:1)));api.update();return}
+     if(cmd.startsWith('online-entry:'))return onlineRead(p,Number(cmd.slice(13)));
+     return
+    }
     if(p.saved){
      if(cmd==='prev'||cmd==='next'){p.page=Math.max(0,Math.min(Math.ceil(saved.length/5)-1,p.page+(cmd==='prev'?-1:1)));p.confirm=null;api.update();return}
      if(cmd.startsWith('saved:')||cmd.startsWith('forget:'))return savedAction(p,cmd);
@@ -226,6 +283,7 @@ export function createActivity(api){
     if(cmd==='prev'||cmd==='next'){p.page=Math.max(0,Math.min(Math.ceil(p.items.length/6)-1,p.page+(cmd==='prev'?-1:1)));api.update()}
     return
    }
+   if(cmd==='online-library'&&api.onlineGames){picker={online:true,page:0,items:[],busy:false,error:''};return onlineList(picker)}
    if(cmd==='library'&&saved.length){picker={saved:true,page:0};api.update();return}
    if(cmd==='keep')return keepGame();
    if(cmd==='controls'){if(!api.controls)return;release();configuring=true;selectedControl='';api.update();return}
@@ -271,7 +329,8 @@ export function createActivity(api){
 
     txt('NES · SNES · Game Boy · GBA · Genesis',540,220,26,'#b6d2d0',600,'center');
     btn('module:choose',file?'Choose another ROM':'Choose ROM file',290,280,500,84,true);
-    btn('module:controls','Controller setup',290,378,500,64);
+    btn('module:controls','Controller setup',290,378,api.onlineGames?240:500,64);
+    if(api.onlineGames)btn('module:online-library','Online library',548,378,242,64,true);
     if(file){
      btn('module:stop',runtime&&timer?'Cancel loading':'Close game',214,454,316,56);
      if(storage&&!saved.includes(file.name))btn('module:keep',saving?'Saving…':'Keep on device',540,454,326,56);

@@ -3,6 +3,7 @@ import {makeWorld,disposeWorld} from './world-layout.js';
 import {createObjectLayer} from './world-objects.js';
 import {initializePhysics,PhysicalWorld} from './physical-world.js';
 import {DOCK_HEIGHT,DOCK_GAP,panelRayHit} from './spatial-controls.js';
+import {hitFurniture} from './lounge.js';
 export function createSpatialRuntime(canvas,board,dockBoard){
   const renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'high-performance'});
   renderer.outputColorSpace=THREE.SRGBColorSpace;
@@ -24,6 +25,15 @@ export function createSpatialRuntime(canvas,board,dockBoard){
   screen.renderOrder=tabs.renderOrder=101;panel.add(screen,tabs);
   const toastCanvas=document.createElement('canvas');toastCanvas.width=960;toastCanvas.height=150;const toastCtx=toastCanvas.getContext('2d'),toastTex=texture(toastCanvas);
   const toastMesh=new THREE.Mesh(new THREE.PlaneGeometry(2.9,.45),mat(toastTex));scene.add(toastMesh);toastMesh.renderOrder=102;toastMesh.visible=false;let toastUntil=0;
+  // A small text-only world-space anchor appears only while pointing at furniture.
+  const cueCanvas=document.createElement('canvas');cueCanvas.width=384;cueCanvas.height=100;
+  const cueCtx=cueCanvas.getContext('2d'),cueTexture=texture(cueCanvas),cue=new THREE.Sprite(new THREE.SpriteMaterial({map:cueTexture,transparent:true,depthWrite:false,toneMapped:false}));
+  scene.add(cue);cue.scale.set(1.02,.26,1);cue.visible=false;let cueLabel='';
+  function setFurnitureCue(hit,label=''){
+    cue.visible=!!hit;if(!hit)return;
+    cue.position.fromArray(hit.target.cue);if(label===cueLabel)return;cueLabel=label;
+    cueCtx.clearRect(0,0,384,100);cueCtx.textAlign='center';cueCtx.textBaseline='middle';cueCtx.lineJoin='round';cueCtx.font='650 41px system-ui';cueCtx.strokeStyle='#172432';cueCtx.lineWidth=8;cueCtx.fillStyle='#fff';cueCtx.strokeText(label,192,50,358);cueCtx.fillText(label,192,50,358);cueTexture.needsUpdate=true;
+  }
   const beamMat=new THREE.MeshBasicMaterial({color:0xb1ffe9,toneMapped:false}),beamGeo=new THREE.CylinderGeometry(.003,.003,1,6),pointGeo=new THREE.SphereGeometry(.018,8,6);
   beamMat.transparent=true;beamMat.depthTest=false;beamMat.depthWrite=false;
   const beams=Array.from({length:2},()=>{const g=new THREE.Group(),beam=new THREE.Mesh(beamGeo,beamMat),point=new THREE.Mesh(pointGeo,beamMat);beam.renderOrder=102;point.renderOrder=103;g.add(beam,point);scene.add(g);g.visible=false;return {g,beam,point}});
@@ -39,9 +49,11 @@ export function createSpatialRuntime(canvas,board,dockBoard){
   function placeMedia(p){if(!media)return;media.pose={...p};media.mesh.position.set(p.x,p.y,p.z);media.mesh.rotation.y=p.yaw;media.mesh.scale.set(p.w,p.h,1);media.mesh.visible=p.visible}
   const a=new THREE.Vector3(),b=new THREE.Vector3(),up=new THREE.Vector3(0,1,0);
   return {
-    switchWorld(id){if(world){scene.remove(world.group);disposeWorld(world)}world=makeWorld(id);scene.add(world.group);scene.background=new THREE.Color(world.background);scene.fog=new THREE.Fog(world.fog,35,130);authored.clear();objects=[];rebuildPhysics();return world},
+    switchWorld(id){cue.visible=false;if(world){scene.remove(world.group);disposeWorld(world)}world=makeWorld(id);scene.add(world.group);scene.background=new THREE.Color(world.background);scene.fog=new THREE.Fog(world.fog,35,130);authored.clear();objects=[];rebuildPhysics();return world},
     loadObjects(doc,loader){objects=doc.objects||[];assetLoader=loader;authored.install(objects,loader);scene.background.set(doc.sky);scene.fog.color.set(doc.sky);rebuildPhysics()},
     selectObject(id){authored.select(id)},hitObject(ray,max){return authored.hit(ray,max)},previewTransform(id,p){authored.transform(id,p)},hideObject(id){authored.hide(id)},showObject(id){authored.show(id)},spinObject(id){authored.toggleSpin(id)},
+    setFurnitureCue,
+    seatedStep(dt){if(physics)poses=physics.passiveStep(dt)},
     physicsStep(p,dx,dz,dt,opts){if(!physics)return null;const result=physics.step(p,dx,dz,dt,opts);poses=result.poses;return result},
     jump(flying){if(!physics)return false;physics.jump(flying);return true},
     toast(text,head,yaw){toastCtx.clearRect(0,0,960,150);toastCtx.strokeStyle='#0c1f33';toastCtx.lineJoin='round';toastCtx.lineWidth=7;toastCtx.fillStyle='#fff';toastCtx.font='600 35px system-ui';toastCtx.textAlign='center';toastCtx.textBaseline='middle';toastCtx.strokeText(String(text).slice(0,120),480,75,920);toastCtx.fillText(String(text).slice(0,120),480,75,920);toastTex.needsUpdate=true;toastMesh.position.set(head[0]-Math.sin(yaw)*3,head[1]+.95,head[2]-Math.cos(yaw)*3);toastMesh.rotation.y=yaw;toastMesh.visible=true;toastUntil=performance.now()+4000},
@@ -63,7 +75,7 @@ export function createSpatialRuntime(canvas,board,dockBoard){
         if(w!==width||h!==height){width=w;height=h;renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.6));renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix()}
         camera.position.set(0,1.68,0);camera.rotation.set(player.pitch,0,0);
       }
-      beams.forEach(({g,beam,point},i)=>{const r=rays[i];g.visible=!!r;if(!r)return;const candidates=[panelRayHit(panelPose||{},r),panelRayHit(media?.pose||{},r)].filter(Boolean).sort((a,b)=>a.t-b.t),hit=candidates[0],objectHit=authored.hit(r,5),length=hit?hit.t:objectHit?objectHit.t:3.5;a.fromArray(r.o);b.fromArray(r.d);beam.position.copy(a).addScaledVector(b,length/2);beam.quaternion.setFromUnitVectors(up,b);beam.scale.y=length;point.position.copy(a).addScaledVector(b,length)});
+      beams.forEach(({g,beam,point},i)=>{const r=rays[i];g.visible=!!r;if(!r)return;const candidates=[panelRayHit(panelPose||{},r),panelRayHit(media?.pose||{},r),authored.hit(r,5),hitFurniture(world,r)].filter(Boolean).sort((a,b)=>a.t-b.t),length=candidates[0]?.t??3.5;a.fromArray(r.o);b.fromArray(r.d);beam.position.copy(a).addScaledVector(b,length/2);beam.quaternion.setFromUnitVectors(up,b);beam.scale.y=length;point.position.copy(a).addScaledVector(b,length)});
       renderer.render(scene,camera);
       if(lastTime>0&&time>lastTime){const fps=1000/(time-lastTime);metrics.fps=metrics.fps?metrics.fps*.93+fps*.07:fps}
       lastTime=time;metrics.drawCalls=renderer.info.render.calls;metrics.triangles=renderer.info.render.triangles;metrics.objects=objects.length;

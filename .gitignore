@@ -2,3 +2,10 @@
 *.apk
 *.keystore
 *.idsig
+/dist/server/
+/dist/.openai/
+
+/.openai/hosting.json
+.env
+.env.*
+!/.env.example

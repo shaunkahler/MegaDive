@@ -1,6 +1,18 @@
-# MegaDive 0.10.0 — directional menus
+# MegaDive — spatial homeworld
 
 MegaDive is a local-first WebXR environment with a built-in creation engine. The Android APK bundles Three.js 0.180.0, Rapier 0.19.3 (WASM), the browser compositor, and the native companion. Built-in worlds and creation tools load without a CDN, Google Cloud, or a backend account.
+
+## Start here for development
+
+[AGENTS.md](AGENTS.md) is the short project-specific coding-agent guide; [PROJECT_STATE.md](PROJECT_STATE.md) maps the current architecture, deployments, decisions, verified work and remaining device tests. [ACTIVITY-SDK.md](ACTIVITY-SDK.md) covers the activity interface.
+
+With Node.js 22+: `npm test`, `npm run build` (hosted Worker), and `npm run dev` (isolated local visual preview). The dev server intentionally does not access the owner's production R2 library or Android native bridge. Publishing the existing private hosted Site and building the Android APK are distinct workflows.
+
+## Lounge seating
+
+In The overlook and The studio, point at a couch cushion and select to sit. Existing coastal benches are usable too. The camera moves to seat height while preserving live natural headset tracking. Locomotion remains paused, and the normal radial launcher and game controls still work. Select **Stand up** from the menu, or use the world Jump control (A/X, Space, or the mobile Stand button) to leave the seat and resume locomotion. Save/load restores a clear standing spot rather than placing you inside a couch.
+
+Point at a lounge CRT to open the TV activity and place the single shared media surface in its screen. Use the TV recenter action to move playback to a summonable screen; when seated, this appears in front at eye height. The TV frame remains scenery and the screen plays only supported media, not arbitrary embedded webpages. Nothing auto-plays. Headset-specific seated height and controller behavior still require physical Quest testing.
 
 ## Activities
 
@@ -14,7 +26,7 @@ Install third-party activities as a `.activity.json` file or HTTPS manifest URL.
 
 ## Retro Games and SoundCloud
 
-- **Retro Games:** Games → Retro Games → Choose ROM file. Select your own uncompressed NES, SNES, GB, GBC, GBA, or Genesis ROM (up to 16 MiB). If the Quest file chooser stays hidden, select **Exit VR to browse → Browse device files** in the same tab. Choose **Keep on device** to save a local copy in this browser, then **Enter VR** and **Play game**. Open saved games through **Retro Games → On this device**. Removing a copy leaves the original file alone. Clearing site data removes all saved copies. The Android build lists granted folders and opens a supported file directly. EmulatorJS 4.2.3/Libretro cores are downloaded only when a game is opened; ROMs, BIOS and cores are not bundled. Play game acquires exclusive input. No remote game catalog. Parking pauses emulation but keeps its in-memory state; close frees the runtime. Export/load matching save states is experimental.
+- **Retro Games:** Games → Retro Games → Choose ROM file. Select your own uncompressed NES, SNES, GB, GBC, GBA, or Genesis ROM (up to 16 MiB). If the Quest file chooser stays hidden, select **Exit VR to browse → Browse device files** in the same tab. Choose **Keep on device** to save a local copy in this browser, then **Enter VR** and **Play game**. Open saved games through **Retro Games → On this device**. Removing a copy leaves the original file alone. Clearing site data removes all saved copies. The Android build lists granted folders and opens a supported file directly. EmulatorJS 4.2.3/Libretro cores are downloaded only when a game is opened; ROMs, BIOS and cores are not bundled. Play game acquires exclusive input. The private hosted site also has an Online library, backed by server-side R2 storage: choose Online library in Retro Games to upload individual ROMs or ordinary ZIP archives and launch them from the same world (Quest may need to leave immersive VR temporarily for the native picker). Games are downloaded on demand into the same emulator. The initial library has a 1 GiB upper capacity, partitioned into size-based slots (up to 16 MiB per game). No remote game server or storage credentials are exposed to the browser. Parking pauses emulation but keeps its in-memory state; close frees the runtime. Export/load matching save states is experimental.
 - **SoundCloud:** Media → SoundCloud → enter a public track or playlist URL → Load → Play. Audio can continue while the world or another activity is active; reopen the activity to pause, skip, change volume, or stop. Only provider-authorized embedded playback, subject to availability, autoplay and network restrictions; in 2D, Original player exposes the official controls if needed. No account linking or download.
 - **Input focus:** VR head tracking remains live. Locomotion, snap-turn, jump, object interaction and world controller shortcuts are gated while the game captures input. Right grip releases the game, pauses it, and returns to the world after sticks/buttons are neutral. Escape/Q or the touch Return control do the same. On desktop a standard mapped gamepad or keyboard works; on mobile a touch gamepad appears.
 
@@ -100,3 +112,12 @@ Example trusted shell call: `megadive.scene.update(id, {color:'#e6bc79', scale:[
 Serve `dist/` over HTTPS or localhost. The hosted private preview shares the WebXR creation runtime but uses external navigation; embedded browsing and Android access require the APK. Run `node --test tests/*.test.*` (Node.js 22+). Tests cover activity package validation, API payloads, lifecycle, registry persistence, panel geometry, real Three objects and Rapier physics, scene data, malformed imports, command resolution, API scope, panel geometry, and mocked native transport. The desktop renderer and placing/recoloring an object were tested in a live browser in 0.6. In 0.7, the launcher, timer/dismissal, manifest review/installation and a real GitHub API response were verified in the browser. Native platform permissions, device-browser WebXR, controller profiles, HTML lab and local inference await physical-device validation.
 
 Limits for the first release: 18 local worlds, 96 editable objects per world, 48 local model records / 96 MiB native cache, 12 retained edit revisions subject to catalog storage cap. Dynamic runtime poses, collected game state and equipment are session state; world edits are persisted. No online multiplayer, marketplace, automatic arbitrary HTML-to-XR conversion, app launcher or OS shell replacement.
+
+
+### Private service ROM imports
+
+For owner-authorized non-browser imports, the Worker provides `POST /api/media/service/games?name=<URL-encoded filename>`. Send the raw uncompressed ROM body, the platform-issued Site service credential via `OAI-Sites-Authorization`, and a dedicated `X-MegaDive-Upload-Key` matching the production secret `MEGADIVE_SERVICE_UPLOAD_KEY`. Keep both credentials in secure runtime memory; never embed them in browser code, source, or URLs. This restricted route only uploads supported ROMs, using the same size limits, name validation, quota, and deduplication as the browser import. It refuses browser-origin, cookie, and visitor-identity requests and cannot delete entries. If the secret is unavailable, the owner must issue a new secret and deploy; do not make MegaDive public to enable an import. Unpack user-provided archives locally before posting supported files.
+
+### Public source checkout
+
+The hosted source is mirrored here without private deployment identity, runtime secrets, ROMs, or signing material. `npm test` and `npm run build` work from this checkout using `.openai/hosting.example.json`; actual Sites deployment requires an authorized checkout with its own `.openai/hosting.json` and private storage binding. Keep those values out of public Git history.

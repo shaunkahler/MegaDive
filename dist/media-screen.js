@@ -1,3 +1,4 @@
+import {fitMediaPose} from './lounge.js';
 // The TV owns exactly one decoder/surface. It does not take spatial input focus.
 // No embedded iframes are copied into WebGL; browser pin uses the native compositor.
 export function mediaURL(raw){
@@ -19,11 +20,11 @@ export function createMediaScreen(host){
  }
  function place(){
   if(!kind){notify('Start a video first.');return}
-  pose=host.pose();placeVisible();update()
+  pose=fitMediaPose(host.pose(),video?.videoWidth??browserCanvas?.width,video?.videoHeight??browserCanvas?.height);placeVisible();update()
  }
  function placeVisible(){if(pose)host.place({...pose,visible:kind!=='browser'||!host.browserFocused()})}
  function attach(source,type){
-  kind=type;pose=host.pose();host.set(source,{...pose,visible:type!=='browser'||!host.browserFocused()},type);update()
+  kind=type;pose=type==='browser'?fitMediaPose(host.pose(),source.width,source.height):host.pose();host.set(source,{...pose,visible:type!=='browser'||!host.browserFocused()},type);update()
  }
  function play(src,isFile=false){
   stop();
@@ -31,7 +32,7 @@ export function createMediaScreen(host){
   if(!isFile)v.crossOrigin='anonymous';
   else objectURL=src;
   v.addEventListener('error',()=>{if(generation===token&&video===v)notify('Video unavailable. Use a supported file or a CORS-enabled direct video URL.')});
-  v.addEventListener('loadedmetadata',()=>{if(generation!==token||video!==v)return;if(v.videoWidth&&v.videoHeight&&pose){pose.h=pose.w*v.videoHeight/v.videoWidth;placeVisible()}update()});
+  v.addEventListener('loadedmetadata',()=>{if(generation!==token||video!==v)return;if(v.videoWidth&&v.videoHeight&&pose){pose=fitMediaPose(pose,v.videoWidth,v.videoHeight);placeVisible()}update()});
   v.addEventListener('ended',()=>{if(generation===token&&video===v){message='Video ended';update()}});
   attach(v,'video');v.src=src;
   const playResult=v.play();Promise.resolve(playResult).catch(()=>{if(generation===token&&video===v)notify('Press Resume to start playback.')});

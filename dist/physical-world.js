@@ -33,6 +33,12 @@ export class PhysicalWorld{
   this.acc+=dt;while(this.acc>=1/60){this.world.step();this.acc-=1/60}
   return {...next,grounded:this.grounded,poses:this.poses()};
  }
+ passiveStep(dt){
+  // The seated camera is not a kinematic walking capsule. Keep authored
+  // dynamics active but do not leave an invisible walking collider in the couch.
+  this.vy=0;this.grounded=true;this.body.setTranslation({x:0,y:-100,z:0},true);this.body.setNextKinematicTranslation({x:0,y:-100,z:0});
+  this.acc+=Math.max(0,dt);while(this.acc>=1/60){this.world.step();this.acc-=1/60}return this.poses();
+ }
  poses(){return Array.from(this.dynamic,([id,b])=>{const t=b.translation(),q=b.rotation();return {id,position:[t.x,t.y,t.z],rotation:[q.x,q.y,q.z,q.w]}})}
  dispose(){this.world.removeCharacterController(this.controller);this.world.free()}
 }
