@@ -38,7 +38,8 @@ export function createMediaScreen(host){
   const playResult=v.play();Promise.resolve(playResult).catch(()=>{if(generation===token&&video===v)notify('Press Resume to start playback.')});
  }
  function playURL(raw){let u;try{u=mediaURL(raw)}catch{throw Error('Enter a direct HTTPS video URL (not a YouTube page).')}if(/(^|\.)(youtube\.com|youtu\.be)$/.test(new URL(u).hostname))throw Error('Use Open YouTube with the Android companion.');play(u)}
- function playFile(file){if(!file||!file.type.startsWith('video/'))throw Error('Select a video file');play(URL.createObjectURL(file),true)}
+ function playFile(file){if(!file)throw Error('Select a video file');const type=file.type||'';if(type&&!type.startsWith('video/')&&!/\.(mp4|webm|mkv|mov|m4v|ogv)$/i.test(file.name||''))throw Error('Select a video file');play(URL.createObjectURL(file),true)}
+ function playStream(src){if(!src||!(src.startsWith('/')||src.startsWith('blob:')||src.startsWith('https:')))throw Error('Video unavailable.');play(src,src.startsWith('blob:'))}
  function pinBrowser(){
   if(!host.native)throw Error('Browser pin needs the Android companion.');
   if(kind==='browser'){place();return}
@@ -59,7 +60,7 @@ export function createMediaScreen(host){
   if(video.paused)Promise.resolve(video.play()).then(update).catch(()=>notify('Cannot start playback.'));
   else{video.pause();update()}
  }
- return {status,playURL,playFile,pinBrowser,drawBrowser,toggle,stop,recenter:place,placeVisible,
+ return {status,playURL,playFile,playStream,pinBrowser,drawBrowser,toggle,stop,recenter:place,placeVisible,
   hit(ray,hitTest){return pose&&(kind!=='browser'||!host.browserFocused())?hitTest(pose,ray):null},
   select(){if(kind==='browser')host.openBrowser();else host.openTV()},
   kind:()=>kind,worldChanged(){if(kind)place()}

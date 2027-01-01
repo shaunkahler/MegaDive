@@ -225,7 +225,7 @@ export function createActivityUI(catalog,host){
    const app=active.app;
    if(!['md.timer','md.grid','md.arcade','md.prompt','md.notes'].includes(app.id))croppedText(app.surface?.title||app.name,30,40,658,30,'#f3fffc',700);
    btn('park','Hide',756,12,140,56);btn('close','Done',908,12,144,56);
-   if(host.modules?.has(app.id)){host.modules.draw(app.id,{txt,btn,sub,footer,roundRect,ctx,croppedText,output});return true}
+   if(host.modules?.has(app.id)){host.modules.draw(app.id,{txt,btn,sub,footer,roundRect,ctx,croppedText,output,zone});return true}
    if(app.id==='md.timer'){
     txt(timerText(),540,265,124,'#ffffff',650,'center');
     if(!active.end)[1,5,10,25].forEach((n,i)=>btn('minutes:'+n,n+' min',216+i*164,355,152,61,active.seconds===n*60));

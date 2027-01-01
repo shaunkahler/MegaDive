@@ -24,6 +24,7 @@ function world(native,canWrite=true,wifiController=true,startMode='address'){
     TurnController:class {reset(){} update(){return 0}},turnAroundHead:no,
     WORLDS:[{id:'coast',title:'The overlook',description:'Coast'},{id:'studio',title:'The studio',description:'Studio'}],
     console,document,window,location:native?{hostname:'127.0.0.1',protocol:'http:',hash:'#md=testcap',pathname:'/',search:''}:{hostname:'example.test',protocol:'https:',hash:'',pathname:'/',search:''},history:{replaceState:no},sessionStorage:{getItem:k=>data.get(k)||null,setItem:(k,v)=>data.set(k,v)},localStorage:{getItem:k=>data.get(k)||null,setItem:(k,v)=>data.set(k,v)},URL,URLSearchParams,Math,Float32Array,Array,performance:{now:()=>10000},requestAnimationFrame:()=>1,cancelAnimationFrame:no,setInterval:no,clearTimeout:no,setTimeout:(fn)=>{fn();return 1},matchMedia:()=>({matches:false}),navigator:{},AbortSignal,
+    listOnline:async()=>{throw Error('Online library unavailable.')},readOnline:async()=>{throw Error('Online library unavailable.')},uploadOnline:async()=>{throw Error('Online library unavailable.')},
     createImageBitmap:async()=>({close:no}),fetch:async(url,opts)=>{
       calls.push({url,opts});
       if(url==='/api/catalog')return {ok:true,json:async()=>({})};

@@ -9,6 +9,7 @@ import {createCreatorUI} from './creator-ui.js';
 import {ACTIVITY_FORMAT} from './activity-core.js';
 import {createActivityUI,isActivityMode} from './activity-ui.js';
 import {createMediaScreen} from './media-screen.js';
+import {listOnline,readOnline,uploadOnline} from './library-client.js';
 import {ActivityModules} from './activity-modules.js';
 import {createIsolatedRuntime} from './isolated-runtime.js';
 import {createSoundCloudWidget} from './soundcloud-widget.js';
@@ -216,6 +217,20 @@ function pickOnlineFiles(done,fail){
  }
  return ()=>{active=false;input.removeEventListener('change',onChange);input.removeEventListener('cancel',onCancel);cancel.removeEventListener('click',onCancel);input.value='';picker.hidden=true}
 }
+function pickMedia(state,done,fail,mode='media'){
+ const input=$('media-input'),picker=$('online-picker'),label=$('online-select'),cancel=$('online-picker-cancel');
+ input.accept=mode==='cover'?'image/png,image/jpeg,image/webp,image/gif,.png,.jpg,.jpeg,.webp,.gif':'.nes,.sfc,.smc,.gb,.gbc,.gba,.md,.gen,.smd,.zip,.mp4,.webm,.mkv,.mov,.m4v,.ogv,video/*';
+ label.childNodes[0].textContent=mode==='cover'?'Choose cover art':'Choose games or videos';
+ input.value='';picker.hidden=false;
+ let active=true;
+ const finish=files=>{if(active)done(files)};
+ const onChange=()=>{const files=Array.from(input.files||[]);input.value='';finish(files)};
+ const onCancel=()=>finish([]);
+ input.addEventListener('change',onChange);input.addEventListener('cancel',onCancel);cancel.addEventListener('click',onCancel);
+ if(session)session.end().catch(()=>{if(active)fail(Error('Exit VR to choose files.'))});
+ else{try{if(typeof input.showPicker==='function')input.showPicker();else input.click()}catch{}}
+ return ()=>{active=false;input.removeEventListener('change',onChange);input.removeEventListener('cancel',onCancel);cancel.removeEventListener('click',onCancel);input.value='';picker.hidden=true}
+}
 const deviceFiles=spatial?{
  list:id=>bridgeGet('/api/files?id='+encodeURIComponent(id)),
  async read(entry){
@@ -229,13 +244,22 @@ const modules=new ActivityModules({
  controls:{get:()=>({...gameBindings}),set:raw=>{const next=normalizeXRBindings(raw);if(!next)throw Error('Invalid controller mapping');if(gameInput.owner)throw Error('Release game controls before remapping');gameBindings=next;saveMotion()}},
  update:()=>{if(panel.visible&&boardMode==='activity')drawBoard()},
  edit:(key,label,value)=>beginEditor('activityField',{appId:activities.active().app.id,key,label,max:2000},value),
- deviceFiles,pickLocal,leaveVR:()=>session.end(),
- onlineGames:!spatial&&location.protocol==='https:'?{
+ deviceFiles,pickLocal,pickMedia,leaveVR:()=>session.end(),
+ onlineMedia:!spatial?{
+  list:()=>listOnline(),
+  read:(entry,options)=>readOnline(entry,options),
+  upload:(file,options)=>uploadOnline(file,options)
+ }:null,
+ onlineGames:!spatial?{
   choose:pickOnlineFiles,
   async upload(files,options){const {uploadGameFiles}=await import('./rom-upload.js');return uploadGameFiles(files,options)},
   async list(){const r=await fetch('/api/media/games',{cache:'no-store',credentials:'same-origin'});if(!r.ok)throw Error('Online library unavailable.');return (await r.json()).items},
   async read(entry){const r=await fetch('/api/media/games/'+entry.id+'?etag='+encodeURIComponent(entry.etag),{cache:'no-store',credentials:'same-origin'});if(!r.ok)throw Error('Could not download game. Refresh the library.');const bytes=await r.arrayBuffer();if(bytes.byteLength!==entry.size||bytes.byteLength>16*1024*1024)throw Error('Unexpected game size.');return new File([bytes],entry.name)}
  }:null,
+ playVideo:file=>{media.playFile(file);hidePanel()},
+ playVideoURL:url=>{media.playStream(url);hidePanel()},
+ videoURL:entry=>'/api/media/items/'+encodeURIComponent(entry.onlineId||entry.id)+(entry.etag?'?etag='+encodeURIComponent(entry.etag):''),
+ hidePanel:()=>hidePanel(),
  download:downloadLocal
 });
 activities=createActivityUI(catalog,{media:mediaHost,modules,
@@ -664,7 +688,7 @@ function clickBoard(id,hit){
   if(id.startsWith('wheel-page:')){wheelPage=Math.max(0,wheelPage+(id.endsWith('next')?1:-1));hover='';drawBoard();return}
   if(id==='wheel-action:home'){reset();hidePanel();return}
   if(id==='wheel-action:stand'){standSeat();return}
-  if(id==='wheel-action:video'){mediaHost.chooseFile();return}
+  if(id==='wheel-action:video'){activities.open('md.retro');void modules.action('md.retro','shelf-add').catch(e=>creatorMessage(e.message));return}
   if(id==='wheel-action:youtube'){mediaHost.youtube('');return}
   if(id==='wheel-action:controllers'){
     if(activities.action('act:open:md.retro')&&activities.active()?.app.id==='md.retro')
@@ -866,7 +890,11 @@ window.addEventListener('keydown',e=>{
   if(k===' ')jumpPlayer();
   if(k==='['||k===']'){leaveFocus();player.yaw+=(k==='['?1:-1)*snapDegrees*Math.PI/180}
   if(k==='r'){leaveFocus();reset();summonPanel()}
-  if(k==='enter'&&!wheel&&!e.target.closest?.('#launch,button,a')){selectRay(desktopRay(canvas.clientWidth/2,canvas.clientHeight/2))}
+  if((k==='arrowleft'||k==='arrowright')&&panel.visible&&boardMode==='activity'&&activities?.active()?.app.id==='md.retro'&&modules.shelfActive?.('md.retro')){modules.shelfMove('md.retro',k==='arrowright'?1:-1);return}
+  if(k==='enter'&&!wheel&&!e.target.closest?.('#launch,button,a')){
+    if(panel.visible&&boardMode==='activity'&&activities?.active()?.app.id==='md.retro'&&modules.shelfActive?.('md.retro')){void modules.shelfLaunch('md.retro');return}
+    selectRay(desktopRay(canvas.clientWidth/2,canvas.clientHeight/2))
+  }
 });window.addEventListener('keyup',e=>{keys.delete(e.key.toLowerCase());gameKeys.delete(e.key.toLowerCase());heldKeys.delete(e.key.toLowerCase())});
 window.addEventListener('blur',()=>{gameInput.release();keys.clear();heldKeys.clear();releaseStick();endGrab(true)});
 for(const [name,index] of Object.entries({up:4,down:5,left:6,right:7,b:0,a:8,y:1,x:9,start:3,select:2,l:10,r:11})){
@@ -874,7 +902,7 @@ for(const [name,index] of Object.entries({up:4,down:5,left:6,right:7,b:0,a:8,y:1
  for(const event of ['pointerup','pointercancel','lostpointercapture'])el.addEventListener(event,e=>{touchMask&=~(1<<index)})
 }
 $('retro-release').addEventListener('click',()=>gameInput.release());
-$('video-file').addEventListener('change',e=>{const file=e.target.files?.[0];if(file)try{media.playFile(file);hidePanel()}catch(err){creatorMessage(err.message)}e.target.value=''});
+$('video-file').addEventListener('change',e=>{const file=e.target.files?.[0];if(file){activities.open('md.retro');void modules.action('md.retro','rom',file).catch(err=>creatorMessage(err.message))}e.target.value=''});
 $('activities-button').addEventListener('click',()=>{canvas.focus?.({preventScroll:true});if(panel.visible&&wheel)hidePanel();else activities.launcher()});
 $('jump-button').addEventListener('pointerdown',e=>{e.preventDefault();flightBoost=true;jumpPlayer()});$('jump-button').addEventListener('pointerup',()=>flightBoost=false);$('jump-button').addEventListener('pointercancel',()=>flightBoost=false);
 $('import-file').addEventListener('change',async e=>{const file=e.target.files?.[0];if(file)try{await importBytes(await file.arrayBuffer(),file.name)}catch(err){creatorMessage(err.message)}e.target.value=''});
@@ -909,7 +937,10 @@ canvas.addEventListener('pointerup',e=>{
     drag=null
   }
 });
-canvas.addEventListener('wheel',e=>{const h=hitPanel(desktopRay(e.clientX,e.clientY));if(zone(h)?.id==='surface'&&frameRect){e.preventDefault();bridgeCommand('scroll',{dy:Math.round(clamp(e.deltaY,-600,600)),x:clamp((h.x-frameRect.x)/frameRect.w,0,1),y:clamp((h.y-frameRect.y)/frameRect.h,0,1)})}},{passive:false});
+canvas.addEventListener('wheel',e=>{
+  if(panel.visible&&boardMode==='activity'&&activities?.active()?.app.id==='md.retro'&&modules.shelfActive?.('md.retro')){e.preventDefault();modules.shelfScroll('md.retro',e.deltaX||e.deltaY);return}
+  const h=hitPanel(desktopRay(e.clientX,e.clientY));if(zone(h)?.id==='surface'&&frameRect){e.preventDefault();bridgeCommand('scroll',{dy:Math.round(clamp(e.deltaY,-600,600)),x:clamp((h.x-frameRect.x)/frameRect.w,0,1),y:clamp((h.y-frameRect.y)/frameRect.h,0,1)})}
+},{passive:false});
 canvas.addEventListener('pointercancel',e=>{if(drag?.id===e.pointerId){endGrab(true);drag=null;mouseRay=null}});
 canvas.addEventListener('pointerleave',()=>{mouseRay=null});
 window.addEventListener('resize',()=>{if(focusPanel&&!session)summonPanel()});
@@ -943,7 +974,10 @@ function frameLoop(t,frame){
     }
     const [lx,ly]=getStick(l),[rx]=getStick(r);
     const lr=l&&rayFrom(frame,l),h=lr&&hitPanel(lr);
-    if(Math.abs(ly)>.2&&Math.abs(ly)>Math.abs(lx)&&zone(h)?.id==='surface'&&frameRect&&!l.gamepad?.buttons[0]?.pressed){
+    const shelfOpen=panel.visible&&boardMode==='activity'&&activities?.active()?.app.id==='md.retro'&&modules.shelfActive?.('md.retro');
+    if(shelfOpen&&Math.abs(lx)>.22){
+      if(t-lastScroll>70){modules.shelfScroll('md.retro',lx*56);lastScroll=t}
+    }else if(Math.abs(ly)>.2&&Math.abs(ly)>Math.abs(lx)&&zone(h)?.id==='surface'&&frameRect&&!l.gamepad?.buttons[0]?.pressed){
       if(t-lastScroll>150){bridgeCommand('scroll',{dy:Math.round(ly*220),x:clamp((h.x-frameRect.x)/frameRect.w,0,1),y:clamp((h.y-frameRect.y)/frameRect.h,0,1)});lastScroll=t}
     }else if(!grab)locomotion(lx,ly,headPose.heading,dt,creator.state.mounted?walkSpeed*2.2:walkSpeed);
     const mapped=new Map(inputs.map(i=>[i.handedness,rayFrom(frame,i)]).filter(v=>v[1]));

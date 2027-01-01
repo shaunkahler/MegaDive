@@ -12,8 +12,8 @@ export function menuItems(key,{registry,running=[],editing=false,native=false,pa
  const list=registry?.list()||[],get=id=>registry?.get(id),pins=registry?.state.pinned||[];
  const library=item('Manage apps','list','act:library'),settings=app('Preferences','gear','settings');
  switch(key){
- case 'games':return [app('Retro Games','game','retro'),app('Circuit Run','bolt','arcade'),item('Orb relay','orbit','cw:relay'),app('Three in a row','grid','grid'),app('Explore','compass','explore')];
- case 'media':return [app('SoundCloud','wave','soundcloud'),app('TV screen','tv','tv'),item('Local video','film','wheel-action:video'),...(native?[item('YouTube','play','wheel-action:youtube')]:[])];
+ case 'games':return [app('Library','game','retro'),app('Circuit Run','bolt','arcade'),item('Orb relay','orbit','cw:relay'),app('Three in a row','grid','grid'),app('Explore','compass','explore')];
+ case 'media':return [app('Library','game','retro'),app('SoundCloud','wave','soundcloud'),app('TV screen','tv','tv'),item('Add video','film','wheel-action:video'),...(native?[item('YouTube','play','wheel-action:youtube')]:[])];
  case 'files':return [...(native?[app('Browse files','folder','files')]:[]),item('Import','import','cw:import'),item('Models','cube','cw:assets'),app('Notes','note','notes'),item('Export world','world','cw:export-world')];
  case 'worlds':return [app('My worlds','world','worlds'),app('Map','map','map'),app('Explore','compass','explore'),item('Return home','home','wheel-action:home')];
  case 'object':return ['Move','Rotate','Size','Color','Motion','Behavior','Object'].map((label,i)=>item(label,['compass','history','cube','spark','orbit','bolt','layers'][i],'cw:category:'+label));
