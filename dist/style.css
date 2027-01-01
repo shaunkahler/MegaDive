@@ -64,17 +64,18 @@ button:disabled{display:none}
 .module-frame{position:fixed;left:0;top:0;width:640px;height:480px;border:0;opacity:0;pointer-events:none;z-index:-1}
 .module-frame.module-frame-visible{left:50%;top:auto;bottom:16px;transform:translateX(-50%);width:min(480px,94vw);height:166px;opacity:1;pointer-events:auto;z-index:24;border:1px solid #a9efe0;border-radius:12px}
 body.immersive .module-frame-visible{opacity:0;pointer-events:none;z-index:-1}
-/* One console-like touch deck. It occupies its own strip, not the picture. */
+/* One console-like touch pad floats over the frozen world. Only its buttons
+   receive input; the space between them stays transparent. */
 :root{--retro-key:clamp(30px,9.8vw,42px);--retro-deck-height:calc(3 * var(--retro-key) + 54px + env(safe-area-inset-bottom,0px))}
-#retro-pad{position:fixed;bottom:0;left:0;right:0;height:var(--retro-deck-height);display:grid;grid-template-columns:1fr minmax(0,auto) 1fr;align-items:center;gap:4px;z-index:6;padding:6px max(6px,env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom,0px)) max(6px,env(safe-area-inset-left));background:#10263a;touch-action:none;user-select:none}
+#retro-pad{position:fixed;bottom:0;left:0;right:0;height:var(--retro-deck-height);display:grid;grid-template-columns:1fr minmax(0,auto) 1fr;align-items:center;gap:4px;z-index:6;padding:6px max(6px,env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom,0px)) max(6px,env(safe-area-inset-left));background:transparent;pointer-events:none;touch-action:none;user-select:none}
 #retro-pad[hidden],body.immersive #retro-pad{display:none}
-#retro-pad button{padding:0;min-width:0;min-height:0;height:var(--retro-key);width:var(--retro-key);border-radius:50%;touch-action:none;user-select:none;font-size:14px;box-shadow:none}
+#retro-pad button{pointer-events:auto;background:#10263aeb;padding:0;min-width:0;min-height:0;height:var(--retro-key);width:var(--retro-key);border-radius:50%;touch-action:none;user-select:none;font-size:14px;box-shadow:none}
 #retro-pad button:active,#retro-pad button.retro-pressed{background:#a9efe0;color:#10263a;transform:none}
 .retro-side{display:flex;flex-direction:column;align-items:center;gap:3px;width:max-content;max-width:100%}
 .retro-right{justify-self:end}
 .retro-direction,.retro-buttons{display:grid;grid-template-columns:repeat(3,var(--retro-key));grid-template-rows:repeat(3,var(--retro-key));gap:1px}
 #retro-up,#retro-x{grid-area:1/2}#retro-left,#retro-y{grid-area:2/1}#retro-right,#retro-a{grid-area:2/3}#retro-down,#retro-b{grid-area:3/2}
-#retro-pad .retro-direction button{border-radius:7px;font-size:19px;background:#24465b}
+#retro-pad .retro-direction button{border-radius:7px;font-size:19px;background:#24465beb}
 #retro-pad .retro-direction button.retro-pressed{background:#a9efe0}
 #retro-pad .retro-shoulder{height:30px;width:100%;border-radius:9px}
 .retro-center{display:grid;gap:8px;justify-items:center;align-self:center;min-width:0}
@@ -83,7 +84,8 @@ body.immersive .module-frame-visible{opacity:0;pointer-events:none;z-index:-1}
 #retro-pad #retro-release{height:auto;min-height:36px;padding:5px 8px;line-height:1.15;color:#a9efe0;border-color:#5a898d;white-space:normal}
 body.game-focus #hud .touch,body.game-focus #hud .lower,body.game-focus #hud .hint{visibility:hidden}
 @media(orientation:landscape) and (max-height:600px){
- :root{--retro-key:clamp(30px,11dvh,40px);--retro-deck-height:calc(3 * var(--retro-key) + 16px + env(safe-area-inset-bottom,0px))}
+ :root{--retro-key:clamp(30px,10.4dvh,38px);--retro-deck-height:calc(3 * var(--retro-key) + 16px + env(safe-area-inset-bottom,0px))}
+ #retro-pad{align-items:end;padding-top:0;padding-bottom:calc(3px + env(safe-area-inset-bottom,0px))}
  .retro-side{flex-direction:row;gap:7px}.retro-right .retro-shoulder{order:1}
  #retro-pad .retro-shoulder{height:var(--retro-key);width:44px}
  .retro-center{gap:5px}
@@ -150,7 +152,7 @@ body{touch-action:auto}
 #world-freeze{position:fixed;top:0;left:0;width:100vw;height:100dvh;display:none;z-index:0;pointer-events:none}
 body.world-frozen #world-freeze{display:block}
 body.flat-retro-focus{background:#10263a;--retro-picture-top:0px;--retro-picture-side:0px;--retro-picture-height:max(1px,calc(100dvh - var(--retro-deck-height) - var(--retro-picture-top)));--retro-picture-width:calc(100vw - var(--retro-picture-side))}
-body.flat-retro-focus #world,body.flat-retro-focus #world-freeze{position:fixed;left:0;top:var(--retro-picture-top);width:var(--retro-picture-width);height:var(--retro-picture-height)}
+body.flat-retro-focus #world,body.flat-retro-focus #world-freeze{position:fixed;left:0;top:0;width:100vw;height:100dvh}
 body.flat-retro-focus #world{visibility:hidden}
 .module-frame.module-frame-phone-game{
  left:calc(var(--retro-picture-width,100vw) / 2);top:calc(var(--retro-picture-top,0px) + var(--retro-picture-height,100dvh) / 2);bottom:auto;
@@ -188,18 +190,18 @@ body.immersive .module-frame-phone-game{opacity:0;z-index:-1}
 
 /* Keep the same 200x200 official player at the very top-right. The three
    compact transport buttons are outside the iframe, never on top of it. */
-#radio-view.radio-docked{left:auto;right:max(3px,env(safe-area-inset-right));top:max(3px,env(safe-area-inset-top));transform:none;width:200px;height:auto;max-height:none;margin:0;padding:0;border:0;border-radius:0;overflow:visible;background:#10263a;box-shadow:none;z-index:7}
+#radio-view.radio-docked{left:auto;right:max(3px,env(safe-area-inset-right));top:max(3px,env(safe-area-inset-top));transform:none;width:200px;height:auto;max-height:none;margin:0;padding:0;border:0;border-radius:0;overflow:visible;background:transparent;box-shadow:none;z-index:7}
 #radio-view.radio-docked > :not(.radio-player,.radio-dock-tools,.radio-dock-status){display:none!important}
 #radio-view.radio-docked .radio-player{margin:0;width:200px;height:200px}
 #radio-view.radio-docked .radio-player iframe{width:200px;height:200px;min-width:200px;min-height:200px;aspect-ratio:auto}
 .radio-dock-tools{display:grid;grid-template-columns:repeat(3,1fr);gap:2px;padding:2px}
 #radio-view .radio-dock-tools button{padding:0;min-height:38px;min-width:0;box-shadow:none;border-radius:6px;font-size:19px;background:#183348}
 #radio-view .radio-dock-tools .radio-dock-toggle{color:#a9efe0}
-.radio-dock-status{display:block;padding:5px 7px;font-size:12px;line-height:1.2}
+.radio-dock-status{display:block;padding:5px 7px;font-size:12px;line-height:1.2;text-shadow:0 1px 4px #10263a}
 body:has(#radio-view.radio-docked:not([hidden])) #hud header{justify-content:flex-start;align-items:flex-start;gap:8px;padding-right:204px;flex-wrap:wrap}
 
-/* The official radio remains unobstructed while a game is captured. On a
-   phone, reserve a corner column in landscape or a short upper band in portrait. */
+/* Keep the fallback game picture and controls clear of the official player.
+   These bounds affect the overlay only, never the frozen world or camera. */
 @media(orientation:portrait) and (min-height:530px){
  body.flat-retro-focus:has(#radio-view.radio-docked:not([hidden]) .radio-player:not([hidden])){--retro-picture-top:calc(245px + env(safe-area-inset-top,0px))}
 }

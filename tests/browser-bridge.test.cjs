@@ -413,3 +413,36 @@ test('fullscreen stays independent of immersive VR support and XR permission err
  w.run("navigator.xr={isSessionSupported:async()=>{throw Error('Permission denied')}}");
  await w.run('probeXR()');assert.equal(w.run("$('vr').hidden"),true);assert.equal(w.run("$('fullscreen').hidden"),false);
 });
+
+test('a playing radio stays docked with the same track and playback state through flat game capture and release',()=>{
+ const w=world(false);
+ w.run(`globalThis.radioModel={current:{id:'test-track'},showPlayer:true,playing:true,trackEpoch:7,command:'play'};
+ globalThis.radioFrames=[];globalThis.radioCommands=[];
+ radioView.render=(model,{docked}={})=>{if(model)radioFrames.push({model,docked});return false};
+ modules.entries.set('md.radio',{foreground:false,module:{radioDockView:()=>radioModel,transport:()=>null,backgroundAction:cmd=>radioCommands.push(cmd),action:cmd=>radioCommands.push(cmd)}});
+ hidePanel();gameInput.capture('md.retro',()=>{});frameLoop(1016,null);frameLoop(1032,null);
+ `);
+ assert.equal(w.run('gameInput.owner'),'md.retro');
+ assert.equal(w.run('worldFrozen'),true);
+ assert.equal(w.run('radioCommands.length'),0);
+ assert(w.run('radioFrames.length>0 && radioFrames.every(r=>r.docked&&r.model===radioModel&&r.model.playing)'));
+ w.run("modules.radioCommand('next');hidePanel();frameLoop(1048,null)");
+ assert.equal(w.run('gameInput.owner'),null);
+ assert.equal(w.run('worldFrozen'),false);
+ assert.equal(w.run('radioCommands.join(",")'),'next');
+ assert(w.run('radioFrames.every(r=>r.model.trackEpoch===7&&r.docked)'));
+});
+
+test('flat game overlays never reserve a band or column in the frozen world viewport',()=>{
+ const css=fs.readFileSync(path.join(__dirname,'../dist/style.css'),'utf8');
+ const rule=selector=>css.split(selector+'{')[1].split('}')[0];
+ const world=rule('body.flat-retro-focus #world,body.flat-retro-focus #world-freeze');
+ assert.match(world,/top:0;width:100vw;height:100dvh/);
+ assert.doesNotMatch(world,/--retro-picture/);
+ const pad=rule('#retro-pad');
+ assert.match(pad,/background:transparent;pointer-events:none/);
+ assert.match(rule('#retro-pad button'),/pointer-events:auto/);
+ const radio=rule('#radio-view.radio-docked');
+ assert.match(radio,/background:transparent/);
+ assert.match(rule('#radio-view.radio-docked .radio-player iframe'),/width:200px;height:200px/);
+});
