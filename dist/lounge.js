@@ -15,6 +15,48 @@ export function standingPose(seat,player,viewer={position:[0,DESKTOP_EYE,0]}){
  return {x:seat.stand[0]-dx,y:0,z:seat.stand[2]-dz,yaw:player.yaw,pitch:0};
 }
 export function saveStandingPose(seat,player){return seat?{x:seat.stand[0],y:0,z:seat.stand[2],yaw:seat.yaw,pitch:0}:player}
+export function facingYaw(from,to){return Math.atan2(-(to[0]-from[0]),-(to[2]-from[2]))}
+export function associatedTelevision(seat,televisions=[]){
+ let best=null,bestD=Infinity;
+ for(const tv of televisions){
+  const d=Math.hypot(seat.eye[0]-tv.center[0],seat.eye[2]-tv.center[2]);
+  if(d<bestD){best=tv;bestD=d}
+ }
+ return best&&bestD<=TV_REACH?best:null;
+}
+export function facingSeat(seat,televisions){
+ const tv=associatedTelevision(seat,televisions);
+ return tv?{...seat,yaw:facingYaw(seat.eye,tv.center),television:tv}:seat;
+}
+export function aimPose(player,target){
+ const eye=[player.x,1.68+(player.y||0),player.z];
+ const yaw=facingYaw(eye,target);
+ const dist=Math.hypot(target[0]-eye[0],target[2]-eye[2])||1e-6;
+ const pitch=Math.max(-1.15,Math.min(1.15,Math.atan2(target[1]-eye[1],dist)));
+ return {...player,yaw,pitch};
+}
+function cameraMatrix(x,y,z,yaw,pitch=0){const cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);return [cy,0,-sy,0,sy*sp,cp,cy*sp,0,sy*cp,-sp,cy*cp,0,x,y,z,1]}
+function projectPoint(point,matrix,width,height){
+ const dx=point[0]-matrix[12],dy=point[1]-matrix[13],dz=point[2]-matrix[14];
+ const cx=matrix[0]*dx+matrix[1]*dy+matrix[2]*dz;
+ const cy=matrix[4]*dx+matrix[5]*dy+matrix[6]*dz;
+ const cz=matrix[8]*dx+matrix[9]*dy+matrix[10]*dz;
+ if(cz>=-0.04)return null;
+ const f=1/Math.tan(Math.PI/6),aspect=width/Math.max(1,height);
+ const ndcX=(cx/-cz)*f/aspect,ndcY=(cy/-cz)*f;
+ return [(ndcX+1)*0.5*width,(1-ndcY)*0.5*height];
+}
+export function projectScreenRect(pose,player,width,height){
+ if(!pose||!width||!height)return null;
+ const matrix=cameraMatrix(player.x,1.68+(player.y||0),player.z,player.yaw,player.pitch||0);
+ const hw=(pose.w||pose.frameWidth||1)/2,hh=(pose.h||pose.frameHeight||1)/2,c=Math.cos(pose.yaw||0),s=Math.sin(pose.yaw||0);
+ const corners=[[-hw,-hh],[hw,-hh],[hw,hh],[-hw,hh]].map(([lx,ly])=>projectPoint([pose.x+c*lx,pose.y+ly,pose.z-s*lx],matrix,width,height));
+ if(corners.some(p=>!p))return null;
+ const xs=corners.map(p=>p[0]),ys=corners.map(p=>p[1]);
+ const left=Math.min(...xs),top=Math.min(...ys),right=Math.max(...xs),bottom=Math.max(...ys);
+ if(right-left<8||bottom-top<8)return null;
+ return {left,top,width:right-left,height:bottom-top};
+}
 function boxHit(ray,target,max){
  if(!ray||!ray.o||!ray.d)return null;
  const [x,z]=rotateXZ(ray.o[0]-target.center[0],ray.o[2]-target.center[2],-target.yaw);

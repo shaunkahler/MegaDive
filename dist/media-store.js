@@ -34,7 +34,8 @@ export function createMemoryStore(seed=[]){
   async blob(id){return blobs.get(id)||null},
   async remove(id){items.delete(id);blobs.delete(id);covers.delete(id)},
   async setCover(id,blob){if(blob)covers.set(id,blob);else covers.delete(id);const row=items.get(id);if(row){row.customCover=!!blob;items.set(id,row)}},
-  async cover(id){return covers.get(id)||null}
+  async cover(id){return covers.get(id)||null},
+  async setArtwork(id,blob){if(blob)covers.set(id,blob)}
  };
 }
 
@@ -80,7 +81,8 @@ export function createIndexedStore(){
     await txDone(tx);
    }finally{db.close()}
   },
-  async cover(id){return withStore('covers','readonly',store=>new Promise((resolve,reject)=>{const req=store.get(id);req.onsuccess=()=>resolve(req.result||null);req.onerror=()=>reject(req.error)}))}
+  async cover(id){return withStore('covers','readonly',store=>new Promise((resolve,reject)=>{const req=store.get(id);req.onsuccess=()=>resolve(req.result||null);req.onerror=()=>reject(req.error)}))},
+  async setArtwork(id,blob){if(!blob)return;return withStore('covers','readwrite',store=>new Promise((resolve,reject)=>{const req=store.put(blob,id);req.onsuccess=()=>resolve();req.onerror=()=>reject(req.error)}))}
  };
 }
 

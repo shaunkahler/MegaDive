@@ -90,7 +90,9 @@ export function createActivity(api){
     const url=coverUrl(item);if(!url)continue;
     const response=await fetch(url,{cache:'force-cache'});
     if(!response.ok)continue;
-    shelf.covers.set(item.id,await createImageBitmap(await response.blob()));
+    const blob=await response.blob();
+    try{await store.setArtwork?.(item.id,blob)}catch{/* Artwork still displays if local cache is full. */}
+    shelf.covers.set(item.id,await createImageBitmap(blob));
     api.update();
    }catch{/* Fallback tiles stay visible when artwork is missing. */}
   }
@@ -144,8 +146,10 @@ export function createActivity(api){
  }
  async function uploadSaved(saved){
   if(onlineReady&&api.onlineMedia?.upload){
-   try{await api.onlineMedia.upload(saved,{onProgress:p=>{shelf.progress=p;api.update()}})}
-   catch{/* Local copy stays on the shelf if online storage is unavailable. */}
+   try{
+    const result=await api.onlineMedia.upload(saved,{onProgress:p=>{shelf.progress=p;api.update()}});
+    if(result?.localOnly)shelf.message='Video saved on this device.';
+   }catch{/* Local copy stays on the shelf if online storage is unavailable. */}
   }else if(onlineReady&&api.onlineGames?.upload&&mediaKind(saved.name)==='game'){
    try{await api.onlineGames.upload([saved],{progress:text=>{shelf.message=text;api.update()}})}
    catch{}
@@ -274,7 +278,7 @@ export function createActivity(api){
   // A flat screen can present the emulator directly, regardless of pointer type.
   // Immersive XR still needs its own tracked spatial game texture.
   const flat=typeof api.immersive==='function'?!api.immersive():!!api.phoneLayout?.();
-  direct=!!(next&&flat&&runtime?.presentGame?.(true));
+  direct=!!(next&&flat&&runtime?.presentGame?.(true,api.gameScreenRect?.()));
   if(!direct)runtime?.presentGame?.(false);
   runtime?.send('mode',{playing:next,direct});
  }

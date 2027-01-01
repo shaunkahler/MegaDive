@@ -159,7 +159,7 @@ async function readVideo(bucket,id,request){
  });
  return new Response(stream,{status,headers});
 }
-async function readCover(system,name){
+export async function readCover(system,name){
  const folders={NES:'Nintendo - Nintendo Entertainment System',SNES:'Nintendo - Super Nintendo Entertainment System','Game Boy':'Nintendo - Game Boy','Game Boy Color':'Nintendo - Game Boy Color','Game Boy Advance':'Nintendo - Game Boy Advance',Genesis:'Sega - Mega Drive - Genesis'};
  const folder=folders[system];if(!folder||!name)return failure('Cover not found.',404);
  const base=String(name).replace(/\.[^.]+$/,'').replace(/[&*/:`<>?\\|]/g,'_');

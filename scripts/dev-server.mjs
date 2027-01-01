@@ -5,6 +5,8 @@ import {stat,createReadStream,mkdirSync,readFileSync,writeFileSync,existsSync,un
 import {fileURLToPath} from 'node:url';
 import {join} from 'node:path';
 import {handleMedia} from '../worker/media.js';
+import {gatewayConfigured} from '../worker/storage-gateway.js';
+import {handleHostedMedia} from '../worker/hosted-media.js';
 
 const root=fileURLToPath(new URL('../dist/',import.meta.url));
 const storeDir=fileURLToPath(new URL('../.media-library/',import.meta.url));
@@ -53,7 +55,8 @@ const server=createServer(async (req,res)=>{
    const headers=new Headers();
    for(const [key,value] of Object.entries(req.headers))if(typeof value==='string')headers.set(key,value);
    const body=['GET','HEAD'].includes(req.method)?undefined:await readBody(req);
-   const response=await handleMedia(new Request(url,{method:req.method,headers,body}),{BUCKET:bucket});
+   const request=new Request(url,{method:req.method,headers,body});
+   const response=gatewayConfigured(process.env)?await handleHostedMedia(request,process.env):await handleMedia(request,{BUCKET:bucket});
    res.writeHead(response.status,Object.fromEntries(response.headers));
    if(req.method==='HEAD')return res.end();
    if(response.body){

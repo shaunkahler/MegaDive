@@ -2,7 +2,7 @@ import {layoutWheel,wheelHit,drawWheel,PointerOwner} from './radial-menu.js';
 import {createSpatialRuntime} from './spatial-runtime.js';
 import {panelRayHit,summonPose,TurnController,turnAroundHead} from './spatial-controls.js';
 import {WORLDS} from './world-layout.js';
-import {seatedPose,standingPose,saveStandingPose,seatedMediaPose,hitFurniture} from './lounge.js';
+import {seatedPose,standingPose,saveStandingPose,seatedMediaPose,hitFurniture,facingSeat,aimPose,projectScreenRect} from './lounge.js';
 import {WorldCatalog,createSDK,createObject,decodeCatalog,worldSpec,FORMAT,clampScale} from './platform-core.js';
 import {AssetLibrary} from './asset-library.js';
 import {createCreatorUI} from './creator-ui.js';
@@ -34,7 +34,7 @@ try{runtime=createSpatialRuntime(canvas,board,dockBoard)}catch(e){$('fatal').hid
 let worldId='coast';
 try{if(sessionStorage.getItem('megadive-world')==='studio')worldId='studio'}catch{}
 let activeWorld=runtime.switchWorld(worldId),blocks=activeWorld.blocks;
-let seated=null,tvAnchor=null,localViewer=null,needsSeatAnchor=false,screenMusic=false,gameCanvas=null,musicCanvas=null,lastGameFrame=null;
+let seated=null,tvAnchor=null,localViewer=null,needsSeatAnchor=false,screenMusic=false,gameCanvas=null,musicCanvas=null,lastGameFrame=null,flatGameRect=null,freezePose=null,worldFrozen=false;
 const panel={x:0,y:1.68,z:2.9,w:3.72,h:2.232,yaw:0,visible:true};
 let wheelKey='home',wheelPage=0,wheel=null,wheelKeyboard=false;
 const phoneLayout=()=>!session&&matchMedia('(pointer: coarse)').matches;
@@ -179,9 +179,37 @@ const gameInput=new InputRouter(owner=>{
   document.body.classList.toggle('game-focus',!!owner);$('retro-pad').hidden=!owner||!!session;
   document.body.classList.toggle('flat-retro-focus',owner==='md.retro'&&!session);
   runtime.setSimulationFrozen?.(!!owner);
+  if(owner==='md.retro'&&!session)freezeWorldBackdrop();
+  else clearWorldBackdrop();
   if(owner){hover='';runtime.setFurnitureCue?.(null);$('platform-status').textContent=''}
   drawBoard()
 });
+function freezeCanvas(){
+ let freeze=$('world-freeze');
+ if(!freeze){freeze=document.createElement('canvas');freeze.id='world-freeze';document.body.appendChild(freeze)}
+ return freeze;
+}
+function freezeWorldBackdrop(){
+ if(session)return;
+ if(!freezePose)freezePose={...player};
+ if(tvAnchor?.center||tvAnchor?.pose)player=aimPose(player,tvAnchor.center||[tvAnchor.pose.x,tvAnchor.pose.y,tvAnchor.pose.z]);
+ // The live emulator is composited separately. Keep the still world free of the
+ // spatial game plane so the backdrop does not show a second black screen.
+ try{runtime.clearMedia?.();lastGameFrame=null}catch{}
+ try{runtime.render(player,0,false,[],performance.now())}catch{}
+ try{
+  const freeze=freezeCanvas(),src=canvas;
+  freeze.width=src.width||src.clientWidth||1;freeze.height=src.height||src.clientHeight||1;
+  freeze.getContext?.('2d')?.drawImage?.(src,0,0);
+ }catch{}
+ worldFrozen=true;document.body.classList.add('world-frozen');
+ const pose=tvAnchor?.pose,viewW=canvas.clientWidth||1,viewH=canvas.clientHeight||1;
+ flatGameRect=pose?projectScreenRect(pose,player,viewW,viewH):null;
+}
+function clearWorldBackdrop(){
+ if(freezePose){player={...player,yaw:freezePose.yaw,pitch:freezePose.pitch};freezePose=null}
+ worldFrozen=false;flatGameRect=null;document.body.classList.remove('world-frozen');
+}
 function downloadLocal(blob,name){const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name.replace(/[^a-zA-Z0-9._-]/g,'_');document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),15000)}
 function pickLocal(state,done,fail){
  const input=$('retro-input'),label=$('retro-select-label'),picker=$('retro-picker');
@@ -264,6 +292,7 @@ const modules=new ActivityModules({
   async list(){const r=await fetch('/api/media/games',{cache:'no-store',credentials:'same-origin'});if(!r.ok)throw Error('Online library unavailable.');return (await r.json()).items},
   async read(entry){const r=await fetch('/api/media/games/'+entry.id+'?etag='+encodeURIComponent(entry.etag),{cache:'no-store',credentials:'same-origin'});if(!r.ok)throw Error('Could not download game. Refresh the library.');const bytes=await r.arrayBuffer();if(bytes.byteLength!==entry.size||bytes.byteLength>16*1024*1024)throw Error('Unexpected game size.');return new File([bytes],entry.name)}
  }:null,
+ gameScreenRect:()=>flatGameRect,
  playVideo:file=>{screenMusic=false;media.playFile(file);hidePanel()},
  playVideoURL:url=>{screenMusic=false;media.playStream(url);hidePanel()},
  videoURL:entry=>'/api/media/items/'+encodeURIComponent(entry.onlineId||entry.id)+(entry.etag?'?etag='+encodeURIComponent(entry.etag):''),
@@ -791,8 +820,8 @@ function clearMovement(){pendingMovement={x:0,z:0};fallbackVY=0;flightBoost=fals
 function sitAt(seat){
  if(gameInput.owner||creator.state.editing||creator.state.mounted||creator.state.equipped||session&&!localViewer)return false;
  if(seated?.id===seat.id){standSeat();return true}
- hidePanel();seated=seat;tvAnchor=null;player=seatedPose(seat,session?localViewer:undefined,session?baseHeight:0);clearMovement();seatUI();
- if(session)headPose={position:seat.eye.slice(),heading:seat.yaw};
+ hidePanel();seated=seat;tvAnchor=null;const facing=facingSeat(seat,activeWorld.televisions);player=seatedPose(facing,session?localViewer:undefined,session?baseHeight:0);clearMovement();seatUI();
+ if(session)headPose={position:seat.eye.slice(),heading:facing.yaw};
  creatorMessage('Seated · Menu → Stand up');storePose();return true;
 }
 function standSeat(){

@@ -64,7 +64,7 @@ export async function readOnline(entry,{fetcher=fetch,onProgress}={}){
 export async function uploadOnline(file,{fetcher=fetch,onProgress}={}){
  const startResponse=await fetcher('/api/media/uploads?name='+encodeURIComponent(file.name),{method:'POST',headers:{...head,'Content-Type':'application/json'},credentials:'same-origin',body:JSON.stringify({size:file.size})});
  if(startResponse.status===404||startResponse.status===405){
-  if(!/\.(nes|sfc|smc|gb|gbc|gba|md|gen|smd)$/i.test(file.name))throw Error('This host cannot store videos online yet.');
+  if(!/\.(nes|sfc|smc|gb|gbc|gba|md|gen|smd)$/i.test(file.name))return {localOnly:true};
   const data=await readJSON(await fetcher('/api/media/games?name='+encodeURIComponent(file.name),{method:'POST',body:file,headers:head,credentials:'same-origin'}));
   onProgress?.(1);return data;
  }

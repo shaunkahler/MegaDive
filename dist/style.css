@@ -123,15 +123,19 @@ body{touch-action:auto}
 #phone-video-toggle[hidden],.immersive #phone-video-toggle{display:none}
 
 
-/* Flat game presentation: the isolated emulator paints directly to the
-   browser compositor. Keep the world WebGL context alive but do not render it. */
-body.flat-retro-focus{background:#000}
+/* Flat game presentation: keep one frozen world frame visible and paint the
+   emulator directly. Continuous world rendering stays off. */
+#world-freeze{position:fixed;inset:0;width:100vw;height:100dvh;display:none;z-index:0;pointer-events:none}
+body.world-frozen #world-freeze{display:block}
+body.flat-retro-focus{background:#10263a}
 body.flat-retro-focus #world{visibility:hidden}
 .module-frame.module-frame-phone-game{
  left:50%;top:max(8px,env(safe-area-inset-top));bottom:auto;
  transform:translateX(-50%);width:min(100vw,calc(133.333dvh - 210px));
  height:auto;aspect-ratio:4/3;opacity:1;z-index:5;pointer-events:none;
  border:0;background:#000}
+.module-frame.module-frame-tv-game{
+ left:0;top:0;transform:none;aspect-ratio:auto;width:auto;height:auto}
 body.immersive .module-frame-phone-game{opacity:0;z-index:-1}
 @media(orientation:landscape) and (max-height:600px){
  .module-frame.module-frame-phone-game{width:min(64vw,calc(133.333dvh - 88px))}

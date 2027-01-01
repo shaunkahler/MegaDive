@@ -5,7 +5,7 @@ import {initializePhysics,PhysicalWorld} from './physical-world.js';
 import {DOCK_HEIGHT,DOCK_GAP,panelRayHit} from './spatial-controls.js';
 import {hitFurniture} from './lounge.js';
 export function createSpatialRuntime(canvas,board,dockBoard){
-  const renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'high-performance'});
+  const renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'high-performance',preserveDrawingBuffer:true});
   renderer.outputColorSpace=THREE.SRGBColorSpace;
   renderer.xr.enabled=true;renderer.xr.setFramebufferScaleFactor(.9);
   const scene=new THREE.Scene(),rig=new THREE.Group(),camera=new THREE.PerspectiveCamera(60,1,.04,240);
