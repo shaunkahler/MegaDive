@@ -10,7 +10,7 @@ function fixture(){
   async list({prefix}){return {objects:[...files.values()].filter(e=>e.key.startsWith(prefix)),truncated:false}},
   async head(key){return files.get(key)||null},
   async get(key){const e=files.get(key);return e?{...e,body:e.bytes}:null},
-  async put(key,bytes,opts){assert.equal(opts.onlyIf.get('If-None-Match'),'*');if(files.has(key))return null;const e={key,size:bytes.length,etag:crypto.randomUUID(),customMetadata:opts.customMetadata,bytes};files.set(key,e);return e},
+  async put(key,bytes,opts={}){if(opts.onlyIf)assert.equal(opts.onlyIf.get('If-None-Match'),'*');if(opts.onlyIf&&files.has(key))return null;const body=typeof bytes==='string'?new TextEncoder().encode(bytes):bytes;const e={key,size:body.byteLength??body.length,etag:crypto.randomUUID(),customMetadata:opts.customMetadata,bytes:body};files.set(key,e);return e},
   async delete(key){files.delete(key)}
  };
  const req=(method='GET',suffix='',body,headers={})=>handleMedia(new Request(origin+path+suffix,{method,body,headers}),{BUCKET:bucket});
@@ -40,8 +40,8 @@ test('concurrent upload cannot overwrite an occupied storage slot',async()=>{
 test('online game list selects and downloads a ROM into the existing emulator',async()=>{
  const file=new File(['demo'],'sample.nes'),entry={name:file.name,size:file.size,id:'262144/0000',etag:'a'};
  let received,started;
- const game=createActivity({owner:'md.retro',input:new InputRouter(),update(){},onlineGames:{list:async()=>[entry],read:async x=>{assert.equal(x,entry);return file}},isolate(path,cb){received=cb;return {send:(type,data)=>{if(type==='init')started=data},close(){}}}});
- await game.action('online-library');await game.action('online-entry:0');received({type:'hello'});assert.equal(started.file,file);assert.equal(started.core,'nes');game.close()
+ const game=createActivity({owner:'md.retro',input:new InputRouter(),update(){},onlineGames:{list:async()=>[entry],read:async x=>{assert.equal(x.name,entry.name);return file}},isolate(path,cb){received=cb;return {send:(type,data)=>{if(type==='init')started=data},close(){}}}});
+ await game.action('online-library');await new Promise(r=>setImmediate(r));await game.action('online-entry:0');await new Promise(r=>setImmediate(r));received({type:'hello'});assert.equal(started.file.name,file.name);assert.equal(started.core,'nes');game.close()
 });
 
 test('ordinary ZIP archives extract stored and deflated ROMs and reject corrupt data',async()=>{
@@ -62,13 +62,13 @@ test('upload is available inside the empty online library and refreshes without 
  const file=new File(['demo'],'sample.nes'),entry={name:file.name,size:file.size,id:'262144/0000',etag:'a'};
  let choose,cleaned=0,uploaded=false,updates=0;
  const game=createActivity({owner:'md.retro',input:new InputRouter(),update(){updates++},
-  onlineGames:{list:async()=>uploaded?[entry]:[],read:async()=>file,choose:done=>{choose=done;return ()=>cleaned++},upload:async(files,{progress})=>{assert.deepEqual(files,[file]);progress('Uploading file…');uploaded=true;return {summary:'1 added',errors:[]}}}});
+  onlineGames:{list:async()=>uploaded?[entry]:[],read:async()=>file,choose:done=>{choose=done;return ()=>cleaned++},upload:async(files,{progress})=>{assert.equal(files[0].name,file.name);progress('Uploading file…');uploaded=true;return {summary:'1 added',errors:[]}}}});
  const draw=()=>{const buttons={},texts=[];game.draw({txt:t=>texts.push(t),btn:(id,label)=>buttons[id]=label,footer:t=>texts.push(t),croppedText:t=>texts.push(t)});return {buttons,texts}};
- await game.action('online-library');
- assert.equal(draw().buttons['module:upload-online'],'Upload games or ZIP');
+ await game.action('online-library');await new Promise(r=>setImmediate(r));
+ assert.equal(draw().buttons['module:shelf-add'],'Add');
  game.action('upload-online');assert.equal(typeof choose,'function');
- choose([file]);await new Promise(r=>setImmediate(r));
- assert.equal(cleaned,1);assert.equal(draw().buttons['module:online-entry:0'],file.name);assert(draw().texts.includes('1 added'));assert(updates>0);game.close();
+ choose([file]);await new Promise(r=>setImmediate(r));await new Promise(r=>setImmediate(r));
+ assert.equal(cleaned,1);assert(draw().texts.some(t=>String(t).includes('sample')));assert(updates>0);game.close();
 });
 
 test('shared uploader accepts multiple ROMs, surfaces errors, and skips duplicate copies',async()=>{

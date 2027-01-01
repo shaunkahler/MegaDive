@@ -38,4 +38,10 @@ export class ActivityModules {
   p.txt(e?.error?'Module unavailable':'Loading activity…',540,280,30,'#e7f8f6',650,'center');
   p.footer(e?.error||'The module is loaded only when opened.');
  }}
+ shelfActive(id){return !!this.get(id)?.module?.shelfActive?.()}
+ shelfScroll(id,dx){this.get(id)?.module?.shelfScroll?.(dx)}
+ shelfMove(id,delta){this.get(id)?.module?.shelfMove?.(delta)}
+ shelfLaunch(id){return this.get(id)?.module?.shelfLaunch?.()}
+ nowPlaying(id){return this.get(id)?.module?.nowPlaying?.()}
+ gameFrame(id){return this.get(id)?.module?.gameFrame?.()||null}
 }

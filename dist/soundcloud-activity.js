@@ -33,6 +33,7 @@ export function createActivity(api){
    if(cmd==='stop')return stop();
   },
   phase(){return playing?'background':undefined},
+  nowPlaying(){return {title:title||'SoundCloud',playing,ready}},
   park(){tuck=false;extras=false;visible=false;frame?.show(false)},close(){stop()},
   draw({txt,btn,sub,footer,roundRect,croppedText}){
    if(ready){

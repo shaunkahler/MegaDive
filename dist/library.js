@@ -1,27 +1,40 @@
-import {uploadGameFiles} from './rom-upload.js';
-const root='/api/media/games',head={'X-MegaDive-Library':'1'},$=id=>document.getElementById(id);
-const upload=$('upload-input'),status=$('status'),games=$('games');
+import {uploadOnline,listOnline,removeOnline} from './library-client.js';
+import {zipEntries,unpack} from './zip-roms.js';
+const $ = id => document.getElementById(id);
+const upload = $('upload-input'), status = $('status'), games = $('games');
 function size(n){return n>=1073741824?(n/1073741824).toFixed(2)+' GiB':n>=1048576?(n/1048576).toFixed(1)+' MiB':(n/1024).toFixed(1)+' KiB'}
-async function response(r){let data;try{data=await r.json()}catch{throw Error('The online library is unavailable.')}if(!r.ok)throw Error(data.error||'Request failed.');return data}
 async function refresh(){
- const data=await response(await fetch(root,{cache:'no-store',credentials:'same-origin'}));
- $('usage').textContent=size(data.used)+' used · up to '+size(data.capacity);
- $('fill').style.width=Math.min(100,100*data.used/data.capacity)+'%';
+ const items = await listOnline();
  games.replaceChildren();
- if(!data.items.length){const el=document.createElement('li');el.className='empty';el.textContent='No games uploaded yet.';games.append(el)}
- for(const game of data.items){
+ if(!items.length){const el=document.createElement('li');el.className='empty';el.textContent='No items yet.';games.append(el)}
+ for(const item of items){
   const row=document.createElement('li'),name=document.createElement('div'),more=document.createElement('small'),del=document.createElement('button');
-  name.className='name';name.textContent=game.name;more.textContent=game.system+' · '+size(game.size);name.append(more);del.textContent='Remove';
-  del.onclick=async()=>{if(!confirm('Remove '+game.name+' from the online library?'))return;del.disabled=true;try{await response(await fetch(root+'/'+game.id+'?etag='+encodeURIComponent(game.etag),{method:'DELETE',headers:head}));await refresh()}catch(e){status.textContent=e.message;del.disabled=false}};
+  name.className='name';name.textContent=item.title||item.name;more.textContent=(item.system||item.kind)+' · '+size(item.size);name.append(more);del.textContent='Remove';
+  del.onclick=async()=>{if(!confirm('Remove '+item.name+' from the online library?'))return;del.disabled=true;try{await removeOnline(item);await refresh()}catch(e){status.textContent=e.message;del.disabled=false}};
   row.append(name,del);games.append(row);
  }
+ $('usage').textContent=items.length+' item'+(items.length===1?'':'s');
+}
+async function addFiles(files){
+ let ok=0,failed=0,errors=[];
+ for(const file of files){
+  try{
+   if(/\.zip$/i.test(file.name)){
+    const entries=await zipEntries(file);
+    for(const entry of entries)await uploadOnline(await unpack(file,entry));
+   }else await uploadOnline(file);
+   ok++;
+  }catch(e){failed++;if(errors.length<8)errors.push(file.name+': '+(e.message||e))}
+ }
+ return {ok,failed,errors};
 }
 upload.addEventListener('change',async()=>{
  const files=Array.from(upload.files);if(!files.length)return;
  upload.disabled=true;$('refresh').disabled=true;
  try{
-  const result=await uploadGameFiles(files,{progress:text=>status.textContent=text});
-  await refresh();status.textContent=result.summary+(result.errors.length?'\n'+result.errors.join('\n'):'');
+  const result=await addFiles(files);
+  await refresh();
+  status.textContent=result.ok+' added · '+result.failed+' failed'+(result.errors.length?'\n'+result.errors.join('\n'):'');
  }catch(e){status.textContent=e.message}
  finally{upload.value='';upload.disabled=false;$('refresh').disabled=false}
 });

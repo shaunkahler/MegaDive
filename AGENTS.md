@@ -10,6 +10,7 @@ Read [PROJECT_STATE.md](PROJECT_STATE.md) first. It explains the architecture, r
 - Preserve the hosted site's **owner-only access and existing R2 binding**. Do not publish user ROMs, private storage objects, runtime secrets, API credentials, signing keys or account passwords. Do not place uploads in Git history, static assets, or deployment archives. Use the documented owner-authorized private import path for provided files, not a public repo or Google password.
 - Keep hosted and native capabilities distinct: the hosted WebXR preview cannot access the Android native compositor, Wi-Fi, or filesystem bridge. Do not claim physical Quest validation based on desktop or mocked tests.
 - Keep edits narrow. Check live project/version and source HEAD before changing a hosted deployment; preserve existing Site identity and audience, never create a duplicate. Never overwrite working features from an older GitHub snapshot.
+- Games and videos share one shelf. The home radial leads with Music, Games and Watch; bundled demos stay under More. A designated screen offers those same three choices and can show only one active surface at a time. Keep the original `/api/media/games` Worker routes working, and keep new `/api/media/items` calls falling back to those routes until the owner's Sites Worker is updated. Local videos must persist beyond 32 MiB; online videos should stream or upload in chunks rather than loading whole files into memory.
 
 ## Fast verification
 

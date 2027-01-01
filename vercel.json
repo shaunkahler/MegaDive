@@ -1,0 +1,9 @@
+{
+  "rewrites": [
+    { "source": "/api/media", "destination": "/api/media" },
+    { "source": "/api/media/:path*", "destination": "/api/media" },
+    { "source": "/", "destination": "/dist/index.html" },
+    { "source": "/library", "destination": "/dist/library.html" },
+    { "source": "/:file", "destination": "/dist/:file" }
+  ]
+}

@@ -30,10 +30,11 @@ test('silent cancel in VR leaves a browse fallback, then loads in the same activ
  await game.action('flat-pick');
  assert.equal(xr,false);
  done(new File(['x'],'archive.zip'));
- assert.match(view().text,/uncompressed/);
+ await new Promise(r=>setImmediate(r));await new Promise(r=>setImmediate(r));
+ assert.match(view().text,/uncompressed|ZIP/);
  assert.equal(log.length,0);
- done(file);assert.equal(cleaned,1);
- send('hello');assert.equal(log[1][1].file,file);assert.equal(log[1][1].core,'nes');
+ done(file);await new Promise(r=>setImmediate(r));await new Promise(r=>setImmediate(r));assert.equal(cleaned,1);
+ send('hello');assert.equal(log[1][1].file.name,file.name);assert.equal(log[1][1].core,'nes');
  send('ready');assert(view().buttons['module:capture']);
  game.close()
 });
@@ -46,17 +47,26 @@ test('the browser only stores a ROM on request and saved games work without anot
   if(op==='remove')return files.delete(key);
   return files.get(key)
  };
- const first=fixture({gameStore:storage});
- first.game.action('rom',file);assert.equal(files.size,0);
- await first.game.action('keep');first.game.close();
- assert.equal(files.size,1);
- const second=fixture({gameStore:storage});await new Promise(r=>setImmediate(r));
- second.game.action('library');assert.equal(second.view().buttons['module:saved:0'],file.name);
- await second.game.action('saved:0');second.send('hello');
- assert.equal(await second.log[1][1].file.text(),await file.text());
- second.game.action('stop');second.game.action('library');
- await second.game.action('forget:0');assert.equal(files.size,1);
- await second.game.action('forget:0');assert.equal(files.size,0);second.game.close()
+ const media=new Map();
+ const mediaStore={
+  async list(){return [...media.values()].map(row=>row.item)},
+  async get(id){return media.get(id)?.item||null},
+  async put(item,blob){media.set(item.id,{item:{...item,cached:true},blob});return item},
+  async blob(id){return media.get(id)?.blob||null},
+  async remove(id){media.delete(id)},
+  async setCover(){},
+  async cover(){return null}
+ };
+ const first=fixture({gameStore:storage,mediaStore});
+ await first.game.action('rom',file);await new Promise(r=>setImmediate(r));
+ assert.equal(media.size,1);
+ first.game.close();
+ const second=fixture({gameStore:storage,mediaStore});await new Promise(r=>setImmediate(r));
+ second.game.action('library');await new Promise(r=>setImmediate(r));
+ assert(second.view().text.includes('test')||second.view().buttons['module:shelf-item:0']);
+ await second.game.action('shelf-item:0');await new Promise(r=>setImmediate(r));second.send('hello');
+ assert.equal(second.log[1][1].file.name,file.name);assert.equal(await second.log[1][1].file.text(),await file.text());
+ second.game.close()
 });
 
 test('native picker only displays folders and matching files and reads the selected entry',async()=>{

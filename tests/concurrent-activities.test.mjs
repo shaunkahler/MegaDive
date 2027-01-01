@@ -43,4 +43,5 @@ test('media screen allocates a decoder only when started, validates direct HTTPS
  const m=createMediaScreen(h);assert.equal(created,0);assert.throws(()=>mediaURL('http://example.org/a.mp4'));assert.throws(()=>m.playURL('https://youtube.com/watch?v=x'),/YouTube/);
  m.playURL('https://example.org/a.mp4');assert.equal(created,1);assert.equal(set,1);assert.equal(m.status().paused,false);
  m.toggle();assert.equal(video.paused,true);m.pinBrowser();assert.equal(closed,1);assert.equal(m.kind(),'browser');m.stop();assert.equal(closed,2);assert.equal(m.kind(),'');assert(clear>=3)
+ const canvas={width:640,height:480};m.showCanvas(canvas,'game');assert.equal(m.kind(),'game');assert.equal(created,1);m.showCanvas(canvas,'music');assert.equal(m.kind(),'music');m.stop();assert.equal(m.kind(),'')
 });
