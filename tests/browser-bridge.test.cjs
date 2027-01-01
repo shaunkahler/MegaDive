@@ -309,8 +309,10 @@ test('thumb-rest world turn setting and game mapping persist through distinct pr
 
 test('directional menus open activities, hide irrelevant options and resume sessions',()=>{
  const w=world(false,true,true,'activities');
- assert.equal(w.run('zone({x:555,y:-600}).id'),'wheel:games');
- w.run("clickBoard('wheel:games');clickBoard('wheel:back')");
+ assert.equal(w.run('zone({x:555,y:-600}).id'),'act:open:md.soundcloud');
+ w.run("clickBoard('wheel-action:games')");
+ assert.equal(w.run('activities.active().app.id'),'md.retro');
+ w.run("activities.launcher()");
  assert.equal(w.run('wheel.key'),'home');
  w.run("clickBoard('wheel:apps');clickBoard('act:open:md.timer')");
  assert.equal(w.run('wheel'),null);
@@ -347,9 +349,10 @@ test('seating via the world ray anchors the player, keeps activities available, 
  w.run("hidePanel();activities.launcher();clickBoard('wheel-action:stand')");assert.equal(w.run('seated'),null);assert.equal(w.run('player.x'),2);assert.equal(w.run('player.z'),-.2);assert.equal(w.run('player.y'),0);
 });
 
-test('a fixed TV target opens the TV activity without moving the player',()=>{
+test('a fixed TV target opens the screen choices without moving the player',()=>{
  const w=world(false,true,true,'activities');
  w.run(`hidePanel();activeWorld.seats=[];activeWorld.televisions=[{id:'demo-tv',label:'Lounge TV',center:[0,1.25,2],yaw:0,half:[1,.55,.4],cue:[0,2,2],pose:{x:0,y:1.25,z:2.42,yaw:0,w:1.58,h:.74,frameWidth:1.58,frameHeight:.74,visible:true}}];`);
  const before=w.run('JSON.stringify(player)');assert.equal(w.run("selectRay({o:[0,1.25,6],d:[0,0,-1]})"),true);
- assert.equal(w.run('activities.active().app.id'),'md.tv');assert.equal(w.run('tvAnchor.id'),'demo-tv');assert.equal(w.run('JSON.stringify(player)'),before);
+ assert.equal(w.run('wheelKey'),'screen');assert.equal(w.run('tvAnchor.id'),'demo-tv');assert.equal(w.run('activities.active()'),null);assert.equal(w.run('JSON.stringify(player)'),before);
+ assert.deepEqual(w.run('wheel.items.map(item=>item.label)'),['Music','Games','Watch']);
 });

@@ -42,4 +42,6 @@ export class ActivityModules {
  shelfScroll(id,dx){this.get(id)?.module?.shelfScroll?.(dx)}
  shelfMove(id,delta){this.get(id)?.module?.shelfMove?.(delta)}
  shelfLaunch(id){return this.get(id)?.module?.shelfLaunch?.()}
+ nowPlaying(id){return this.get(id)?.module?.nowPlaying?.()}
+ gameFrame(id){return this.get(id)?.module?.gameFrame?.()||null}
 }

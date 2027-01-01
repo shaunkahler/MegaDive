@@ -4,22 +4,30 @@ const colors=['#ffce74','#ffa0b8','#84e2ff','#c5acff','#8df2be','#ffb693','#a6ba
 const item=(label,icon,id)=>({label,icon,id});
 const group=(label,icon,key)=>item(label,icon,'wheel:'+key);
 const app=(label,icon,key)=>item(label,icon,'act:open:md.'+key);
-const root=[group('Games','game','games'),group('Media','music','media'),app('Browser','globe','browser'),app('Ask AI','spark','prompt'),group('Worlds','world','worlds'),group('Create','cube','create'),group('Files','folder','files'),group('More','apps','apps')];
-const titles={home:'Menu',games:'Games',media:'Media',files:'Files',worlds:'Worlds',create:'Create',settings:'Settings',apps:'More',pins:'Pinned',running:'Running',installed:'Installed',object:'Object'};
+const root=[item('Music','music','act:open:md.soundcloud'),item('Games','game','wheel-action:games'),item('Watch','tv','wheel-action:watch'),group('World','world','world'),group('More','apps','apps')];
+const titles={home:'Menu',games:'Games',media:'Media',files:'Files',worlds:'Worlds',world:'World',create:'Create',settings:'Settings',apps:'More',demos:'Demos',screen:'Screen',pins:'Pinned',running:'Running',installed:'Installed',object:'Object'};
 const iconMap={timer:'timer',ai:'spark',note:'note',web:'globe',world:'world',create:'cube',board:'grid',files:'folder',settings:'gear',play:'game',map:'map',music:'music',app:'apps',chat:'chat',chart:'bars'};
 function appItem(entry){return item(entry.name,iconMap[entry.icon]||'apps','act:open:'+entry.id)}
-export function menuItems(key,{registry,running=[],editing=false,native=false,page=0,seated=false}={}){
+export function menuItems(key,{registry,running=[],editing=false,native=false,page=0,seated=false,screenMove=false,screenStop=false}={}){
  const list=registry?.list()||[],get=id=>registry?.get(id),pins=registry?.state.pinned||[];
  const library=item('Manage apps','list','act:library'),settings=app('Preferences','gear','settings');
  switch(key){
- case 'games':return [app('Library','game','retro'),app('Circuit Run','bolt','arcade'),item('Orb relay','orbit','cw:relay'),app('Three in a row','grid','grid'),app('Explore','compass','explore')];
- case 'media':return [app('Library','game','retro'),app('SoundCloud','wave','soundcloud'),app('TV screen','tv','tv'),item('Add video','film','wheel-action:video'),...(native?[item('YouTube','play','wheel-action:youtube')]:[])];
+ case 'games':return [item('Library','game','wheel-action:games')];
+ case 'media':return [item('Watch','tv','wheel-action:watch')];
+ case 'screen':{
+  const items=[item('Music','music','wheel-action:screen-music'),item('Games','game','wheel-action:screen-games'),item('Watch','tv','wheel-action:screen-watch')];
+  if(screenMove)items.push(item('Move here','tv','wheel-action:screen-move'));
+  if(screenStop)items.push(item('Stop','close','wheel-action:screen-stop'));
+  return items;
+ }
+ case 'demos':return [app('Circuit Run','bolt','arcade'),item('Orb relay','orbit','cw:relay'),app('Three in a row','grid','grid'),app('Explore','compass','explore')];
  case 'files':return [...(native?[app('Browse files','folder','files')]:[]),item('Import','import','cw:import'),item('Models','cube','cw:assets'),app('Notes','note','notes'),item('Export world','world','cw:export-world')];
- case 'worlds':return [app('My worlds','world','worlds'),app('Map','map','map'),app('Explore','compass','explore'),item('Return home','home','wheel-action:home')];
+ case 'world':return [app('My worlds','world','worlds'),app('Create','cube','create'),app('Map','map','map'),item('Return home','home','wheel-action:home')];
+ case 'worlds':return [app('My worlds','world','worlds'),app('Map','map','map'),item('Return home','home','wheel-action:home')];
  case 'object':return ['Move','Rotate','Size','Color','Motion','Behavior','Object'].map((label,i)=>item(label,['compass','history','cube','spark','orbit','bolt','layers'][i],'cw:category:'+label));
  case 'create':return [item('Add shapes','plus','cw:add-menu'),item('Objects','layers','cw:objects'),item('Models','cube','cw:assets'),item('Commands','mic','cw:command'),item(editing?'Exit edit mode':'Edit mode','edit',editing?'cw:living':'cw:edit'),item('History','history','cw:history'),item('World code','code','cw:code'),item('Local AI','spark','cw:ai')];
  case 'settings':return [settings,item('Controllers','game','wheel-action:controllers'),item('Performance','bars','cw:metrics'),item('Local AI','spark','cw:ai'),...(native?[item('Wi-Fi','wifi','mode:wifi')]:[])];
- case 'apps':return [group('Settings','gear','settings'),app('Timer','timer','timer'),group('Pinned','star','pins'),...(running.length?[group('Running','layers','running')]:[]),...(list.some(a=>!a.id.startsWith('md.'))?[group('Installed','apps','installed')]:[]),library,item('Install URL','link','act:import-url'),item('Import file','import','act:import')];
+ case 'apps':return [app('Browser','globe','browser'),app('Ask AI','spark','prompt'),group('Files','folder','files'),group('Settings','gear','settings'),app('Timer','timer','timer'),group('Demos','orbit','demos'),app('Video link','film','tv'),...(native?[item('YouTube','play','wheel-action:youtube')]:[]),group('Pinned','star','pins'),...(running.length?[group('Running','layers','running')]:[]),...(list.some(a=>!a.id.startsWith('md.'))?[group('Installed','apps','installed')]:[]),library,item('Install URL','link','act:import-url'),item('Import file','import','act:import')];
  case 'pins':return [...pins.map(get).filter(Boolean).map(appItem),library];
  case 'running':return [...running.map(a=>get(a.id)).filter(Boolean).map(appItem),item('Manage','list','act:running')];
  case 'installed':{

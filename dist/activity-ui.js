@@ -20,7 +20,8 @@ export function createActivityUI(catalog,host){
  }
  function close(id=active?.app.id){
   if(!id||id===active?.app.id)clearFocus();
-  if(id==='md.tv')host.media?.stop();if(id){host.modules?.close(id);sessions.close(id)}
+  if(id==='md.tv'){const kind=host.media?.status()?.kind;if(kind==='video'||kind==='browser')host.media?.stop()}
+  if(id){host.modules?.close(id);sessions.close(id)}
  }
  function park(){clearFocus()}
  function running(){
@@ -223,7 +224,7 @@ export function createActivityUI(catalog,host){
   }else if(mode==='activity'){
    if(!active){head('Activity unavailable');btn('launcher','Open launcher',350,260,380,75,true);return true}
    const app=active.app;
-   if(!['md.timer','md.grid','md.arcade','md.prompt','md.notes'].includes(app.id))croppedText(app.surface?.title||app.name,30,40,658,30,'#f3fffc',700);
+   if(!['md.timer','md.grid','md.arcade','md.prompt','md.notes','md.retro'].includes(app.id))croppedText(app.surface?.title||app.name,30,40,658,30,'#f3fffc',700);
    btn('park','Hide',756,12,140,56);btn('close','Done',908,12,144,56);
    if(host.modules?.has(app.id)){host.modules.draw(app.id,{txt,btn,sub,footer,roundRect,ctx,croppedText,output,zone});return true}
    if(app.id==='md.timer'){

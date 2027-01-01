@@ -6,7 +6,7 @@ import {panelRayHit} from '../dist/spatial-controls.js';
 const aim=(angle,r)=>[540+Math.cos(angle)*r,324+Math.sin(angle)*r];
 
 test('the entire sector works near and far for every group',()=>{
- for(const key of ['home','apps','settings','games','media','files','worlds','create','object','pins','running']){
+ for(const key of ['home','apps','settings','games','media','files','worlds','world','create','object','pins','running','demos','screen']){
   const layout=layoutWheel(key,{native:true});
   for(const option of layout.items){
    assert.equal(wheelHit(layout,option.x,option.y),option.id);
@@ -37,7 +37,7 @@ test('only the open radial menu accepts a controller ray outside the canvas',()=
  panel.radial=true;
  const h=panelRayHit(panel,ray);
  assert(h.x>1080);
- assert.equal(wheelHit(layoutWheel('home'),h.x,h.y),'act:open:md.browser');
+ assert.equal(wheelHit(layoutWheel('home'),h.x,h.y),'wheel-action:games');
  assert.equal(panelRayHit(panel,{...ray,d:[0,0,1]}),null);
  panel.visible=false;
  assert.equal(panelRayHit(panel,ray),null);
@@ -60,7 +60,7 @@ test('drawing paints only icons and one optional label, with no window or pie',(
  const home=layoutWheel('home');
  drawWheel(c,home,'');
  assert.deepEqual(labels,[]);
- drawWheel(c,home,'wheel:games');
+ drawWheel(c,home,'wheel-action:games');
  assert.deepEqual(labels,['Games']);
  assert(Math.max(...radii)<60);
 });

@@ -19,12 +19,16 @@ export function createMediaScreen(host){
   kind='';browserCanvas=null;pose=null;message='';host.clear();update();
  }
  function place(){
-  if(!kind){notify('Start a video first.');return}
+  if(!kind){notify('Start something on this screen first.');return}
   pose=fitMediaPose(host.pose(),video?.videoWidth??browserCanvas?.width,video?.videoHeight??browserCanvas?.height);placeVisible();update()
+ }
+ function showCanvas(source,type){
+  if(!source||(type!=='game'&&type!=='music'))throw Error('Screen unavailable');
+  stop();browserCanvas=source;attach(source,type);
  }
  function placeVisible(){if(pose)host.place({...pose,visible:kind!=='browser'||!host.browserFocused()})}
  function attach(source,type){
-  kind=type;pose=type==='browser'?fitMediaPose(host.pose(),source.width,source.height):host.pose();host.set(source,{...pose,visible:type!=='browser'||!host.browserFocused()},type);update()
+  kind=type;pose=type==='video'?host.pose():fitMediaPose(host.pose(),source.width,source.height);host.set(source,{...pose,visible:type!=='browser'||!host.browserFocused()},type);update()
  }
  function play(src,isFile=false){
   stop();
@@ -60,7 +64,7 @@ export function createMediaScreen(host){
   if(video.paused)Promise.resolve(video.play()).then(update).catch(()=>notify('Cannot start playback.'));
   else{video.pause();update()}
  }
- return {status,playURL,playFile,playStream,pinBrowser,drawBrowser,toggle,stop,recenter:place,placeVisible,
+ return {status,playURL,playFile,playStream,pinBrowser,drawBrowser,showCanvas,toggle,stop,recenter:place,placeVisible,
   hit(ray,hitTest){return pose&&(kind!=='browser'||!host.browserFocused())?hitTest(pose,ray):null},
   select(){if(kind==='browser')host.openBrowser();else host.openTV()},
   kind:()=>kind,worldChanged(){if(kind)place()}

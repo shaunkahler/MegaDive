@@ -1,7 +1,7 @@
 import {PAD,XR_CONTROLS,XR_PRESETS} from './input-router.js';
 import {ROM_LIMIT,VIDEO_LIMIT,gameSystem,isCoverName,itemKey,mediaKind,mediaLimit,romCore,titleFromName} from './media-catalog.js';
 import {browserStore,migrateLegacyGames} from './media-store.js';
-import {createShelfState,coverUrl,drawShelf,moveShelf,nudgeShelf,setShelfItems} from './media-shelf.js';
+import {createShelfState,coverUrl,drawShelf,moveShelf,nudgeShelf,setShelfFilter,setShelfItems,shelfItems} from './media-shelf.js';
 import {zipEntries,unpack} from './zip-roms.js';
 export {ROM_LIMIT,romCore};
 export function validateROM(file){const core=romCore(file?.name);if(!core)throw Error('Use NES, SNES, GB, GBC, GBA or Genesis ROM files (uncompressed).');if(!Number.isSafeInteger(file.size)||file.size<1||file.size>ROM_LIMIT)throw Error('ROM must be between 1 byte and 16 MiB');return core}
@@ -62,7 +62,7 @@ export function createActivity(api){
    }
    if(api.deviceFiles)androidItems=await scanAndroid();
    setShelfItems(shelf,local,online,androidItems);
-   shelf.busy=false;shelf.message=shelf.items.length?'':'Add a game or video.';
+   shelf.busy=false;shelf.message=shelfItems(shelf).length?'':shelf.filter==='video'?'Add a video.':shelf.filter==='game'?'Add a game.':'Add a game or video.';
    api.update();
    void loadCovers();
   }catch(e){shelf.busy=false;shelf.error=e.message||'Could not load the library.';api.update()}
@@ -122,7 +122,7 @@ export function createActivity(api){
   throw Error('This item is no longer available.');
  }
  async function launchIndex(index){
-  const item=shelf.items[index];if(!item||launching)return;
+  const item=shelfItems(shelf)[index];if(!item||launching)return;
   launching=true;shelf.selected=index;shelf.fetchingId=item.id;shelf.progress=item.cached?1:0.08;shelf.error='';shelf.message=item.cached?'Opening…':'Fetching…';api.update();
   try{
    const file=await resolveItem(item,p=>{shelf.progress=p;api.update()});
@@ -164,9 +164,9 @@ export function createActivity(api){
      for(const entry of entries){last=await remember(await unpack(file,entry));await uploadSaved(last)}
      continue;
     }
-    if(isCoverName(file.name)&&shelf.items[shelf.selected]){
-     await store.setCover(shelf.items[shelf.selected].id,file);
-     shelf.covers.delete(shelf.items[shelf.selected].id);
+    if(isCoverName(file.name)&&shelfItems(shelf)[shelf.selected]){
+     await store.setCover(shelfItems(shelf)[shelf.selected].id,file);
+     shelf.covers.delete(shelfItems(shelf)[shelf.selected].id);
      continue;
     }
     last=await remember(file);
@@ -190,7 +190,7 @@ export function createActivity(api){
      if(picker!==p)return;
      if(!added&&!coverOnly){api.update();return}
      cancelPick();
-     const index=added?shelf.items.findIndex(item=>item.name===added.name):-1;
+     const index=added?shelfItems(shelf).findIndex(item=>item.name===added.name):-1;
      if(index>=0&&list.length===1)void launchIndex(index);
      else api.update();
     });
@@ -300,6 +300,7 @@ export function createActivity(api){
   shelfScroll(dx){nudgeShelf(shelf,dx);api.update()},
   shelfMove(delta){moveShelf(shelf,delta);api.update()},
   shelfLaunch(){return launchIndex(shelf.selected)},
+  gameFrame(){return bitmap},
   action(cmd,value){
    if(cmd==='cancel-pick'){cancelPick();api.update();return}
    if(picker){
@@ -312,6 +313,7 @@ export function createActivity(api){
     return
    }
    if(cmd==='choose'&&api.deviceFiles)return openPicker(false);
+   if(cmd==='shelf-filter'){setShelfFilter(shelf,value);api.update();return}
    if(cmd==='shelf-add'||cmd==='choose'||cmd==='upload-online')return openAdd(false);
    if(cmd==='shelf-cover')return openAdd(true);
    if(cmd==='shelf-left'){nudgeShelf(shelf,-220);api.update();return}
