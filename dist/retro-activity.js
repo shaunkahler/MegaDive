@@ -23,7 +23,7 @@ export async function gameStore(op,key,file){
  }finally{db.close()}
 }
 export function createActivity(api){
- let runtime=null,bitmap=null,file=null,core='',ready=false,playing=false,direct=false,status='',timer=null,disposed=false,configuring=false,selectedControl='',gameOptions=false;
+ let runtime=null,bitmap=null,file=null,core='',ready=false,playing=false,direct=false,status='',timer=null,disposed=false,configuring=false,selectedControl='',gameOptions=false,foreground=true;
  const padName=id=>id===-1?'Off':Object.keys(PAD).find(k=>PAD[k]===id)||'Off';
  const setBinding=(key,id)=>{const current=api.controls.get();api.controls.set({...current,[key]:id});selectedControl='';update('Controller mapping saved.')};
  function drawControls({txt,btn,sub,footer}){
@@ -296,7 +296,15 @@ export function createActivity(api){
    if(runtime!==local||disposed)return;
    if(m.type==='hello'){local.send('init',{file:rom,core});update('Starting '+core+' emulator…');return}
    if(m.type==='stage'&&!ready){update(String(m.message).slice(0,100));return}
-   if(m.type==='ready'){ready=true;stopTimer();shelf.fetchingId='';shelf.progress=null;local.send('mode',{playing:false});update('');return}
+   if(m.type==='ready'){
+    if(ready)return;
+    ready=true;stopTimer();shelf.fetchingId='';shelf.progress=null;
+    // The shelf activation is the play gesture. Capture only while that activity
+    // is still focused; the input router waits for neutral before sending input.
+    if(foreground&&!configuring&&!picker){try{capture()}catch(e){local.send('mode',{playing:false});update(e.message||'Resume game to capture controls.')}}
+    else{local.send('mode',{playing:false});update('Paused')}
+    return
+   }
    if(m.type==='frame'){
     local.send('frameAck');
     const image=m.image;if(!image||typeof image.close!=='function'||image.width>640||image.height>480||image.width<1||image.height<1){image?.close?.();return}
@@ -372,7 +380,8 @@ export function createActivity(api){
    if(cmd==='state')return restore(value);
    if(cmd==='keep'&&file)return remember(file).then(()=>refreshShelf());
   },
-  park(){cancelPick();release();configuring=false;selectedControl='';shelf.more=false;launchToken++;launching=false;shelf.message='';if(!runtime||ready){shelf.fetchingId='';shelf.progress=null}},
+  focus(){foreground=true},
+  park(){foreground=false;cancelPick();release();configuring=false;selectedControl='';shelf.more=false;launchToken++;launching=false;shelf.message='';if(runtime&&!ready)destroy();shelf.fetchingId='';shelf.progress=null},
   close(){cancelPick();disposed=true;launchToken++;destroy()},
   phase(){return playing?'foreground':ready?'suspended':undefined},
   drawGame(ctx){
@@ -387,11 +396,11 @@ export function createActivity(api){
   draw({txt,btn,sub,footer,roundRect,ctx,croppedText,zone}){
    if(picker){drawPicker({txt,btn,croppedText,footer});return}
    if(configuring&&api.controls){drawControls({txt,btn,sub,footer});return}
-   if(ready||bitmap){
+   if(ready){
     if(bitmap){const scale=Math.min(716/bitmap.width,440/bitmap.height);ctx.drawImage(bitmap,390-bitmap.width*scale/2,317-bitmap.height*scale/2,bitmap.width*scale,bitmap.height*scale)}
     else txt('Waiting for game frame…',390,310,27,'#b6d2d0',600,'center');
     croppedText(file?.name||'Game',776,113,270,22,'#e7f8f6',650);
-    btn('module:capture',playing?'Release':'Play game',775,148,278,66,true);
+    btn('module:capture',playing?'Release':'Resume',775,148,278,66,true);
     btn('module:game-options',gameOptions?'Less':'⋯',775,229,278,52);
     if(gameOptions){
      btn('module:save','Save state',775,292,278,52);

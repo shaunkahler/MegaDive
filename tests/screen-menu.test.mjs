@@ -75,7 +75,7 @@ test('spatial card hit zones dispatch through the same activity namespace as but
  assert.equal(ui.action(zones[0][0]),true);
  assert.equal(cmd,'shelf-item:3');
 });
-test('phone shelf launches by stable identity, reports startup, then capture and release',async()=>{
+test('phone shelf launches by stable identity, reports startup, then automatically captures and releases',async()=>{
  const store=createMemoryStore(),input=new InputRouter();let receive,started;
  const item={id:'game\nphone.nes',name:'Phone.nes',kind:'game',size:4,cached:true};
  await store.put(item,new File(['demo'],item.name));
@@ -86,7 +86,6 @@ test('phone shelf launches by stable identity, reports startup, then capture and
  const snapshot=a.phoneMedia();assert.equal(snapshot.mode,'shelf');assert.equal(snapshot.items.length,1);
  await a.action('shelf-id',snapshot.items[0].id);
  assert.equal(started.file.name,'Phone.nes');assert.equal(a.phoneMedia().mode,'loading');
- receive({type:'ready'});assert.equal(a.phoneMedia().mode,'ready');
- a.action('capture');assert.equal(input.owner,'md.retro');assert.equal(a.phoneMedia().mode,'playing');
+ receive({type:'ready'});assert.equal(input.owner,'md.retro');assert.equal(a.phoneMedia().mode,'playing');
  input.release();assert.equal(a.phoneMedia().mode,'ready');a.close();
 });

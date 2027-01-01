@@ -16,7 +16,7 @@ export function createPhoneMedia(root,action){
  const status=el('p','phone-media-status');status.setAttribute('role','status');
  const game=el('canvas','phone-game-frame');game.setAttribute('aria-label','Game screen');
  const gameActions=el('div','phone-game-actions');
- const play=button('Play','capture',undefined,'phone-accent'),save=button('Save state','save'),load=button('Load state','restore'),stop=button('Close game','stop'),cancel=button('Cancel','cancel-launch');
+ const play=button('Resume','capture',undefined,'phone-accent'),save=button('Save state','save'),load=button('Load state','restore'),stop=button('Close game','stop'),cancel=button('Cancel','cancel-launch');
  const readyMore=el('button','','⋯');readyMore.type='button';readyMore.setAttribute('aria-label','Game options');
  let gameExpanded=false;const readyExtra=el('div','phone-media-extra');readyExtra.hidden=true;
  readyExtra.append(save,load,button('Controller','controls'),stop);

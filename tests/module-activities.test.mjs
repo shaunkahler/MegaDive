@@ -40,7 +40,7 @@ test('retro activity validates files, captures input, pauses on park, closes fra
  let recv,closed=false;const commands=[],router=new InputRouter(),f={name:'test.gba',size:12};
  const game=retro({owner:'md.retro',input:router,update(){},isolate:(path,cb)=>{recv=cb;return {send:(...a)=>commands.push(a),close(){closed=true}}}});
  assert.equal(validateROM(f),'gba');assert.throws(()=>validateROM({name:'test.zip',size:12}));assert.throws(()=>validateROM({name:'x.nes',size:17*1024*1024}));
- game.action('rom',f);recv({type:'hello'});assert.equal(commands[0][0],'init');recv({type:'ready'});game.action('capture');router.sample(0,true);router.sample(16);game.park();assert.equal(router.owner,null);assert(commands.some(c=>c[0]==='input'&&c[1].mask===0));assert.equal(commands.at(-1)[1].playing,false);game.close();assert.equal(closed,true)
+ game.action('rom',f);recv({type:'hello'});assert.equal(commands[0][0],'init');recv({type:'ready'});assert.equal(router.owner,'md.retro');router.sample(0,true);router.sample(16);game.park();assert.equal(router.owner,null);assert(commands.some(c=>c[0]==='input'&&c[1].mask===0));assert.equal(commands.at(-1)[1].playing,false);game.close();assert.equal(closed,true)
 });
 test('SoundCloud uses public URLs and parks without stopping; close tears down playback',()=>{
  const events=[];let recv;const audio=soundcloud({update(){},soundcloud:(link,volume,cb)=>{recv=cb;events.push(link);return {send:(...a)=>events.push(a),show:v=>events.push(v),close:()=>events.push('closed')}}});
@@ -102,8 +102,7 @@ test('flat game presents the existing isolated frame and returns to the same pau
   loads++;recv=cb;return{send:(...args)=>messages.push(args),presentGame:show=>{visibility.push(show);return show},close(){closed++}}
  }});
  game.action('rom',{name:'test.md',size:12});recv({type:'hello'});recv({type:'ready'});
- game.action('capture');
- assert.equal(game.phoneMedia().direct,true);
+ assert.equal(input.owner,'md.retro');assert.equal(game.phoneMedia().direct,true);
  assert.equal(visibility.at(-1),true);
  assert.deepEqual(messages.at(-1),['mode',{playing:true,direct:true}]);
  input.sample(0,true);input.sample(16,false);
@@ -122,7 +121,7 @@ test('immersive emulation keeps spatial frames instead of presenting the flat if
   recv=cb;return {send:(...args)=>messages.push(args),presentGame:show=>{visibility.push(show);return show},close(){}}
  }});
  game.action('rom',{name:'test.md',size:12});recv({type:'hello'});recv({type:'ready'});
- game.action('capture');assert.equal(game.phoneMedia().direct,false);
+ assert.equal(input.owner,'md.retro');assert.equal(game.phoneMedia().direct,false);
  assert(!visibility.includes(true));assert.deepEqual(messages.at(-1),['mode',{playing:true,direct:false}]);
  game.close();
 });

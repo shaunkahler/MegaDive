@@ -970,7 +970,7 @@ function summonPanel(mode){
   const distance=radial?(session?2.32:panel.h*canvas.clientHeight*516/648/(2*f*Math.max(1,diameter))):session?2.8:Math.max(3.45,panel.w/(2*f*aspect*.87),(panel.h+.45)/(2*f*.66));
   const head=session&&headPose?headPose.position:[player.x,1.68+(player.y||0),player.z];
   const heading=session&&headPose?headPose.heading:player.yaw;
-  Object.assign(panel,summonPose(head,heading,distance));if(!session&&!radial)panel.y+=.13;runtime.setPanel(panel);
+  Object.assign(panel,summonPose(head,heading,distance));if(!session&&!radial&&!['md.retro','md.radio'].includes(activities?.active()?.app.id))panel.y+=.13;runtime.setPanel(panel);
   if(mode)switchBoard(mode);else{media.placeVisible();drawBoard()}
   if(radial){pointers.reset();wheelKeyboard=false}
   if(!session){player.pitch=0;keys.clear();releaseStick();focusPanel=true;document.body.classList.add('scene-focus')}

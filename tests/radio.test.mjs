@@ -53,15 +53,15 @@ test('radio catalog only loads on same origin; missing catalog is empty',async()
  assert.equal(got.url,'/api/media/radio');assert.equal(got.options.credentials,'same-origin');assert.equal(got.options.cache,'no-store');
  await assert.rejects(()=>loadRadioCatalog(async()=>new Response('',{status:403})),/unavailable/);
 });
-test('select station only queues metadata, explicit play starts, ended advances, hide stops',async()=>{
- let started=0,stopped=0;const values=new Map(),activity=createActivity({
-  update(){},loadRadio:async()=>cat(),random:rng,radioPlayStart(){started++},stopRadioPlayer(){stopped++},
+test('station selection starts playback and parks directly in the corner; unverified advance still stops',async()=>{
+ let started=0,stopped=0,parked=0;const values=new Map(),activity=createActivity({
+  update(){},loadRadio:async()=>cat(),random:rng,radioPlayStart(){started++},stopRadioPlayer(){stopped++},hidePanel(){parked++;activity.park()},
   storage:{getItem:k=>values.get(k),setItem:(k,v)=>values.set(k,v)}
  });
  activity.focus();await new Promise(r=>setImmediate(r));
  activity.action('station','quiet');
- assert.equal(started,0);assert(!activity.radioView().showPlayer);
- const id=activity.radioView().current.id;activity.action('play');assert.equal(started,1);assert(activity.radioView().showPlayer);
+ assert.equal(started,1);assert.equal(parked,1);assert(activity.radioDockView().showPlayer);
+ const id=activity.radioDockView().current.id;
  const epoch=activity.radioView().trackEpoch;
  activity.action('player-event',{type:'playing',epoch});assert(activity.radioView().playing);
  activity.action('pause');assert.equal(activity.radioView().command,'pause');
@@ -97,8 +97,8 @@ test('minimize and restore keep one visible player instance and its playback pos
  const root=node(),calls=[];
  const view=createRadioView(root,()=>{},{doc:{createElement:node},playerFactory:()=>({load:(...args)=>calls.push(['load',...args]),play:()=>calls.push(['play']),pause:()=>calls.push(['pause']),stop:()=>calls.push(['stop'])})});
  const model={stations:[],current:cat().tracks.a,showPlayer:true,playing:true,command:'play',sequence:1,trackEpoch:2};
- assert(view.render(model));assert(!view.render(model,{docked:true}));assert(root.classList.contains('radio-docked'));assert(!root.hidden);
- assert(view.render(model));assert(!root.classList.contains('radio-docked'));assert.deepEqual(calls,[['load','AbCdEfGhIj1',2]]);
+ assert(view.render(model));assert.equal(root.children[0].className,'radio-shelf');assert.equal(root.children[1].className,'radio-corner');assert(!view.render(model,{docked:true}));assert(root.children[0].hidden);assert(!root.children[1].hidden);assert(root.classList.contains('radio-docked'));assert(!root.hidden);
+ assert(view.render(model));assert(!root.children[0].hidden);assert(!root.children[1].hidden);assert(!root.classList.contains('radio-docked'));assert.deepEqual(calls,[['load','AbCdEfGhIj1',2]]);
  view.render({...model,command:'pause',sequence:2},{docked:true});assert.deepEqual(calls.at(-1),['pause']);
  view.render(null);assert.deepEqual(calls.at(-1),['stop']);assert(root.hidden);
 });
@@ -106,9 +106,9 @@ test('corner transport dispatches previous, play/pause and next without interrup
  function node(){const classes=new Set();return {children:[],style:{},attrs:{},handlers:{},classList:{toggle(k,v){v?classes.add(k):classes.delete(k)},remove:k=>classes.delete(k)},append(...nodes){this.children.push(...nodes)},replaceChildren(){this.children=[]},addEventListener(k,v){this.handlers[k]=v},setAttribute(k,v){this.attrs[k]=v},removeAttribute(k){delete this.attrs[k]}}}
  const calls=[],transport=[],root=node();
  const view=createRadioView(root,(...args)=>transport.push(args[0]),{doc:{createElement:node},playerFactory:()=>({load:()=>calls.push('load'),pause:()=>calls.push('pause'),play:()=>calls.push('play'),stop:()=>calls.push('stop')})});
- const model={stations:[],current:cat().tracks.a,showPlayer:true,playing:true,command:'play',sequence:1,trackEpoch:1};
+ const model={stations:[],current:cat().tracks.a,showPlayer:true,transportActive:true,playing:true,command:'play',sequence:1,trackEpoch:1};
  view.render(model,{docked:true});
- const buttons=root.children.find(n=>n.className==='radio-dock-tools'),[prev,toggle,next]=buttons.children;
+ const buttons=root.children.find(n=>n.className==='radio-corner').children.find(n=>n.className==='radio-dock-tools'),[prev,toggle,next]=buttons.children;
  assert.equal(buttons.hidden,false);assert.equal(toggle.attrs['aria-label'],'Pause');
  prev.handlers.click();toggle.handlers.click();next.handlers.click();
  assert.deepEqual(transport,['previous','pause','next']);
@@ -135,9 +135,9 @@ test('verified-only automatic advancement is fail-closed, but explicit candidate
  assert.equal(a.radioView().current.id,'b');assert(!a.radioView().showPlayer);assert.equal(a.radioView().command,'stop');
  a.action('play');assert(a.radioView().showPlayer);
 });
-test('immersive Play uses the official page, never a hidden/texture player',async()=>{
+test('immersive station selection uses the official page, never a hidden/texture player',async()=>{
  let url,started=0;const a=createActivity({update(){},loadRadio:async()=>cat(),immersive:()=>true,radioPlayStart(){started++},openOfficialRadio:u=>url=u,random:rng});
- a.focus();await new Promise(r=>setImmediate(r));a.action('station','quiet');assert(!url);a.action('play');
+ a.focus();await new Promise(r=>setImmediate(r));a.action('station','quiet');
  assert.equal(started,1);assert(url.startsWith('https://www.youtube.com/watch?v='));assert(!a.radioView().showPlayer);
 });
 test('player keeps native controls, validated origin, and no initial autoplay parameter',()=>{
@@ -180,4 +180,15 @@ test('fixed radio route rejects anonymous/other users and unrelated ROM credenti
  const service=await get('/api/media/service/radio',{'X-MegaDive-Upload-Key':serviceKey});assert.equal(service.status,200);
  assert.equal((await get('/api/media/service/radio',{'X-MegaDive-Upload-Key':romKey})).status,403);
  const romUpload=await handleMedia(new Request(origin+'/api/media/service/games?name=game.nes',{method:'POST',headers:{'X-MegaDive-Upload-Key':serviceKey},body:'x'}),env);assert.equal(romUpload.status,403)
+});
+
+test('browsing or highlighting stations does not autoplay; activation plays and parks once',async()=>{
+ let started=0,parked=0;const a=createActivity({update(){},loadRadio:async()=>cat(),random:rng,
+  radioPlayStart(){started++},hidePanel(){parked++;a.park()}});
+ a.focus();await new Promise(r=>setImmediate(r));assert.equal(started,0);
+ a.shelfMove(1);assert.equal(a.radioView().selectedId,'quiet');assert.equal(started,0);
+ a.shelfLaunch();assert.equal(started,1);assert.equal(parked,1);assert(a.radioDockView().showPlayer);
+ const epoch=a.radioDockView().trackEpoch;a.focus();a.shelfMove(1);assert.equal(a.radioView().selectedId,'drive');assert.equal(a.radioDockView().trackEpoch,epoch);
+ assert.equal(started,1);a.shelfLaunch();assert.equal(started,2);assert.equal(parked,2);
+ assert(a.radioDockView().trackEpoch>epoch);a.close();
 });

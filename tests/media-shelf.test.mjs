@@ -204,3 +204,15 @@ test('cancelling a slow ROM fetch cannot start an emulator after the shelf is di
  resolveRead(file);await launch;
  assert.equal(started,0);assert.equal(game.phoneMedia().mode,'shelf');game.close();
 });
+
+test('parking or cancelling during core startup prevents late ready from capturing game input',async()=>{
+ const file=new File(['demo'],'Game.nes'),input=new InputRouter();let ready,closed=0;
+ const game=createActivity({owner:'md.retro',input,update(){},mediaStore:createMemoryStore(),
+  isolate(path,cb){ready=cb;return {send(){},close(){closed++}}}});
+ await game.action('rom',file);const stale=ready;
+ game.park();assert.equal(closed,1);stale({type:'ready'});assert.equal(input.owner,null);
+ game.focus();await game.action('rom',file);const cancelled=ready;
+ game.action('cancel-launch');assert.equal(closed,2);cancelled({type:'ready'});assert.equal(input.owner,null);
+ await game.action('rom',file);ready({type:'ready'});assert.equal(input.owner,'md.retro');assert.equal(game.phoneMedia().mode,'playing');assert.equal(input.armed,false);
+ ready({type:'ready'});assert.equal(input.owner,'md.retro');game.close();
+});
