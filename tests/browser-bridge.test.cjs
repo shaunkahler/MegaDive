@@ -13,7 +13,10 @@ function world(native,canWrite=true,wifiController=true,startMode='address'){
   const gl=new Proxy({}, {get(_,key){return typeof key==='string'&&key===key.toUpperCase()?1:()=>({});}});
   const ctx=new Proxy({}, {get(_,key){return key==='drawImage'?(...a)=>draws.push(a):no;}});
   const els=new Map();
-  const el=()=>({style:{},classList:{add:no,remove:no,toggle:no},addEventListener:no,setAttribute:no,clientWidth:1200,clientHeight:800,getContext:k=>k==='webgl2'?gl:ctx});
+  const el=()=>{
+    const handlers=new Map();
+    return {style:{},classList:{add:no,remove:no,toggle:no},addEventListener:(type,handler)=>{const items=handlers.get(type)||[];items.push(handler);handlers.set(type,items)},fire:(type,event={})=>{for(const handler of handlers.get(type)||[])handler({preventDefault:no,...event})},setAttribute:no,clientWidth:1200,clientHeight:800,getContext:k=>k==='webgl2'?gl:ctx};
+  };
   const document={body:el(),documentElement:{},getElementById:id=>{if(!els.has(id))els.set(id,el());return els.get(id)},createElement:el,addEventListener:no,hidden:false};
   const data=new Map();
   const window={addEventListener:no,open:(...a)=>opens.push(a)};
@@ -441,8 +444,48 @@ test('flat game overlays never reserve a band or column in the frozen world view
  assert.doesNotMatch(world,/--retro-picture/);
  const pad=rule('#retro-pad');
  assert.match(pad,/background:transparent;pointer-events:none/);
- assert.match(rule('#retro-pad button'),/pointer-events:auto/);
+ assert.match(rule('#retro-pad button,#retro-release'),/pointer-events:auto;background:rgb\(16 38 58 \/ \.38\)/);
  const radio=rule('#radio-view.radio-docked');
  assert.match(radio,/background:transparent/);
  assert.match(rule('#radio-view.radio-docked .radio-player iframe'),/width:200px;height:200px/);
+});
+
+test('compact D-pad rolls through eight directions and keeps simultaneous action touches',()=>{
+ const w=world(false);
+ w.run("gameInput.capture('md.retro',()=>{});directionPad.getBoundingClientRect=()=>({left:0,top:0,width:100,height:100})");
+ const fire=(id,type,pointerId,x,y)=>w.run(`$('${id}').fire('${type}',{pointerId:${pointerId},clientX:${x},clientY:${y}})`);
+ fire('retro-direction','pointerdown',1,50,12);
+ assert.equal(w.run('touchMask'),1<<4);
+ fire('retro-b','pointerdown',2,0,0);
+ assert.equal(w.run('touchMask'),(1<<4)|1);
+ fire('retro-direction','pointermove',1,88,12);
+ assert.equal(w.run('touchMask'),(1<<4)|(1<<7)|1);
+ fire('retro-direction','pointermove',1,88,50);
+ assert.equal(w.run('touchMask'),(1<<7)|1);
+ fire('retro-direction','pointermove',1,50,50);
+ assert.equal(w.run('touchMask'),1);
+ fire('retro-direction','pointermove',1,12,88);
+ assert.equal(w.run('touchMask'),(1<<6)|(1<<5)|1);
+ fire('retro-direction','pointercancel',1,0,0);
+ assert.equal(w.run('touchMask'),1);
+ fire('retro-b','lostpointercapture',2,0,0);
+ assert.equal(w.run('touchMask'),0);
+ // A finger held on the gamepad when the activity exits must not leak into the world.
+ fire('retro-direction','pointerdown',3,50,88);
+ assert.equal(w.run('touchMask'),1<<5);
+ assert.equal(w.run("$('retro-release').hidden"),false);
+ w.run("$('retro-release').fire('click')");
+ assert.equal(w.run('gameInput.owner'),null);
+ assert.equal(w.run('touchMask'),0);
+ assert.equal(w.run('directionPointers.size'),0);
+ assert.equal(w.run("$('retro-release').hidden"),true);
+});
+
+test('return is separated from the compact controller and the right-side radio',()=>{
+ const html=fs.readFileSync(path.join(__dirname,'../dist/index.html'),'utf8');
+ const css=fs.readFileSync(path.join(__dirname,'../dist/style.css'),'utf8');
+ assert.match(html,/<button id="retro-release"[^>]*hidden>Return to world<\/button>\s*<div id="retro-pad"/);
+ assert.match(css,/#retro-release\{position:fixed;top:max\(8px,env\(safe-area-inset-top\)\);left:max\(8px,env\(safe-area-inset-left\)\)/);
+ assert.match(css,/radio-docked:not\(\[hidden\]\)\) #retro-release\{max-width: min\(150px,max\(1px,calc\(100vw - 216px/);
+ assert.match(css,/--retro-step:calc\(\.76 \* var\(--retro-key\)\)/);
 });

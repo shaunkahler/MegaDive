@@ -5,6 +5,15 @@ const down=(g,n)=>!!(g?.buttons?.[n]?.pressed||g?.buttons?.[n]?.value>.55);
 const axis=(g,n)=>Number(g?.axes?.[n])||0;
 const bits=(out,i,on)=>{if(on)out|=1<<i;return out};
 function directionMask(x,y){return (x<-.5?1<<6:0)|(x>.5?1<<7:0)|(y<-.5?1<<4:0)|(y>.5?1<<5:0)}
+// Eight directional sectors with a small neutral center. A captured thumb
+// may roll from cardinal to diagonal directions without lifting off the pad.
+export function touchDirectionMask(clientX,clientY,rect){
+ if(!rect||!(rect.width>0&&rect.height>0))return 0;
+ const x=2*(clientX-rect.left)/rect.width-1,y=2*(clientY-rect.top)/rect.height-1;
+ if(!Number.isFinite(x)||!Number.isFinite(y)||Math.hypot(x,y)<.18||Math.max(Math.abs(x),Math.abs(y))>1.5)return 0;
+ const a=Math.abs(x),b=Math.abs(y);
+ return directionMask(a>=b*.414?(x<0?-1:1):0,b>=a*.414?(y<0?-1:1):0);
+}
 // Physical Quest controls are independent from the virtual RetroPad. Right grip
 // is deliberately absent: it always releases the exclusive game focus.
 export const XR_CONTROLS=Object.freeze([

@@ -64,31 +64,35 @@ button:disabled{display:none}
 .module-frame{position:fixed;left:0;top:0;width:640px;height:480px;border:0;opacity:0;pointer-events:none;z-index:-1}
 .module-frame.module-frame-visible{left:50%;top:auto;bottom:16px;transform:translateX(-50%);width:min(480px,94vw);height:166px;opacity:1;pointer-events:auto;z-index:24;border:1px solid #a9efe0;border-radius:12px}
 body.immersive .module-frame-visible{opacity:0;pointer-events:none;z-index:-1}
-/* One console-like touch pad floats over the frozen world. Only its buttons
-   receive input; the space between them stays transparent. */
-:root{--retro-key:clamp(30px,9.8vw,42px);--retro-deck-height:calc(3 * var(--retro-key) + 54px + env(safe-area-inset-bottom,0px))}
-#retro-pad{position:fixed;bottom:0;left:0;right:0;height:var(--retro-deck-height);display:grid;grid-template-columns:1fr minmax(0,auto) 1fr;align-items:center;gap:4px;z-index:6;padding:6px max(6px,env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom,0px)) max(6px,env(safe-area-inset-left));background:transparent;pointer-events:none;touch-action:none;user-select:none}
-#retro-pad[hidden],body.immersive #retro-pad{display:none}
-#retro-pad button{pointer-events:auto;background:#10263aeb;padding:0;min-width:0;min-height:0;height:var(--retro-key);width:var(--retro-key);border-radius:50%;touch-action:none;user-select:none;font-size:14px;box-shadow:none}
-#retro-pad button:active,#retro-pad button.retro-pressed{background:#a9efe0;color:#10263a;transform:none}
-.retro-side{display:flex;flex-direction:column;align-items:center;gap:3px;width:max-content;max-width:100%}
+/* Compact translucent game controls leave the frozen world visible underneath.
+   Only the control targets, including the directional touch surface, receive input. */
+:root{--retro-key:clamp(32px,11.2vw,44px);--retro-step:calc(.76 * var(--retro-key));--retro-cluster:calc(2 * var(--retro-step) + var(--retro-key));--retro-deck-height:calc(var(--retro-cluster) + 55px + env(safe-area-inset-bottom,0px))}
+#retro-pad{position:fixed;bottom:0;left:0;right:0;height:var(--retro-deck-height);display:grid;grid-template-columns:1fr minmax(0,auto) 1fr;align-items:center;gap:4px;z-index:6;padding:5px max(13px,env(safe-area-inset-right)) calc(15px + env(safe-area-inset-bottom,0px)) max(13px,env(safe-area-inset-left));background:transparent;pointer-events:none;touch-action:none;user-select:none}
+#retro-pad[hidden],body.immersive #retro-pad,#retro-release[hidden],body.immersive #retro-release{display:none}
+#retro-pad button,#retro-release{pointer-events:auto;background:rgb(16 38 58 / .38);border:1.5px solid rgb(241 252 255 / .56);color:white;text-shadow:0 1px 3px #081e2c,0 0 4px #081e2c;box-shadow:none;touch-action:none;user-select:none}
+#retro-pad button{padding:0;min-width:0;min-height:0;height:var(--retro-key);width:var(--retro-key);border-radius:50%;font-size:15px;justify-self:center;align-self:center}
+#retro-pad button:active,#retro-pad button.retro-pressed{background:rgb(169 239 224 / .70);color:#10263a;text-shadow:none;transform:none}
+.retro-side{display:flex;flex-direction:column;align-items:center;gap:4px;width:max-content;max-width:100%}
 .retro-right{justify-self:end}
-.retro-direction,.retro-buttons{display:grid;grid-template-columns:repeat(3,var(--retro-key));grid-template-rows:repeat(3,var(--retro-key));gap:1px}
+.retro-direction,.retro-buttons{display:grid;grid-template-columns:repeat(3,var(--retro-step));grid-template-rows:repeat(3,var(--retro-step));width:var(--retro-cluster);height:var(--retro-cluster);padding:calc((var(--retro-key) - var(--retro-step)) / 2)}
+/* Directional drags include the invisible center and corners for diagonals. */
+.retro-direction{pointer-events:auto;touch-action:none}
 #retro-up,#retro-x{grid-area:1/2}#retro-left,#retro-y{grid-area:2/1}#retro-right,#retro-a{grid-area:2/3}#retro-down,#retro-b{grid-area:3/2}
-#retro-pad .retro-direction button{border-radius:7px;font-size:19px;background:#24465beb}
-#retro-pad .retro-direction button.retro-pressed{background:#a9efe0}
-#retro-pad .retro-shoulder{height:30px;width:100%;border-radius:9px}
-.retro-center{display:grid;gap:8px;justify-items:center;align-self:center;min-width:0}
+#retro-pad .retro-direction button{border-radius:9px;font-size:19px}
+#retro-pad .retro-shoulder{height:29px;width:78%;border-radius:9px}
+.retro-center{display:grid;justify-items:center;align-self:center;min-width:0;align-content:center}
 .retro-system{display:flex;gap:4px;justify-content:center}
 #retro-pad .retro-center button{width:auto;height:36px;min-width:0;padding:0 8px;border-radius:12px;font-size:12px}
-#retro-pad #retro-release{height:auto;min-height:36px;padding:5px 8px;line-height:1.15;color:#a9efe0;border-color:#5a898d;white-space:normal}
+/* Return is a separate action, away from both thumbs and the top-right player. */
+#retro-release{position:fixed;top:max(8px,env(safe-area-inset-top));left:max(8px,env(safe-area-inset-left));z-index:6;min-height:40px;max-width:150px;padding:6px 10px;border-radius:12px;font-size:13px;line-height:1.15;white-space:normal}
+body:has(#radio-view.radio-docked:not([hidden])) #retro-release{max-width: min(150px,max(1px,calc(100vw - 216px - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px))))}
 body.game-focus #hud .touch,body.game-focus #hud .lower,body.game-focus #hud .hint{visibility:hidden}
+@media(max-width:330px){#retro-pad{padding-inline:max(7px,env(safe-area-inset-left)) max(7px,env(safe-area-inset-right))}#retro-pad .retro-center button{padding-inline:6px}}
 @media(orientation:landscape) and (max-height:600px){
- :root{--retro-key:clamp(30px,10.4dvh,38px);--retro-deck-height:calc(3 * var(--retro-key) + 16px + env(safe-area-inset-bottom,0px))}
- #retro-pad{align-items:end;padding-top:0;padding-bottom:calc(3px + env(safe-area-inset-bottom,0px))}
+ :root{--retro-key:clamp(30px,11dvh,40px);--retro-deck-height:calc(var(--retro-cluster) + 16px + env(safe-area-inset-bottom,0px))}
+ #retro-pad{align-items:end;padding-top:0;padding-bottom:calc(10px + env(safe-area-inset-bottom,0px))}
  .retro-side{flex-direction:row;gap:7px}.retro-right .retro-shoulder{order:1}
  #retro-pad .retro-shoulder{height:var(--retro-key);width:44px}
- .retro-center{gap:5px}
 }
 /* The actual file input receives the tap even when a scripted picker is blocked. */
 #retro-picker{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:5;overflow:hidden;white-space:nowrap;background:#84efdb;color:#10263a;box-shadow:0 3px 12px #06192b40;border-radius:36px;padding:15px 26px;font:650 1rem system-ui}

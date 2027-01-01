@@ -15,7 +15,7 @@ import {listOnline,readOnline,uploadOnline} from './library-client.js';
 import {ActivityModules} from './activity-modules.js';
 import {createIsolatedRuntime} from './isolated-runtime.js';
 import {createSoundCloudWidget} from './soundcloud-widget.js';
-import {InputRouter,KEY_PAD,XR_PRESETS,normalizeXRBindings,thumbrestTouched,xrPad,xrGameNeutral,xrWorldNeutral,standardPad,keyboardPad} from './input-router.js';
+import {InputRouter,KEY_PAD,XR_PRESETS,normalizeXRBindings,thumbrestTouched,xrPad,xrGameNeutral,xrWorldNeutral,standardPad,keyboardPad,touchDirectionMask} from './input-router.js?v=2';
 const $=id=>document.getElementById(id),canvas=$('world');
 const add=(a,b)=>a.map((v,i)=>v+b[i]), sub=(a,b)=>a.map((v,i)=>v-b[i]), mul=(a,s)=>a.map(v=>v*s);
 const dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0), cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
@@ -189,9 +189,16 @@ const mediaHost={status:media.status,playURL:raw=>{let url;try{url=new URL(raw)}
  youtube:topic=>openYouTubeURL(topic?'https://www.youtube.com/results?search_query='+encodeURIComponent(topic):'https://www.youtube.com/'),
  browser:()=>focusBrowser()};
 const gameKeys=new Set(),heldKeys=new Set();let touchMask=0;
+const touchPointers=new Map(),directionPointers=new Set();
+const touchButtons={up:4,down:5,left:6,right:7,b:0,a:8,y:1,x:9,start:3,select:2,l:10,r:11};
+function setTouchPointer(id,mask){
+ if(mask)touchPointers.set(id,mask);else touchPointers.delete(id);
+ touchMask=0;for(const value of touchPointers.values())touchMask|=value;
+ for(const [name,index] of Object.entries(touchButtons))$('retro-'+name).classList.toggle('retro-pressed',!!(touchMask&(1<<index)));
+}
 const gameInput=new InputRouter(owner=>{
-  keys.clear();gameKeys.clear();touchMask=0;releaseStick();turns.reset();faceState.clear();endGrab(true);pendingMovement={x:0,z:0};fallbackVY=0;flightBoost=false;
-  document.body.classList.toggle('game-focus',!!owner);$('retro-pad').hidden=!owner||!!session;
+  keys.clear();gameKeys.clear();touchPointers.clear();directionPointers.clear();touchMask=0;releaseStick();turns.reset();faceState.clear();endGrab(true);pendingMovement={x:0,z:0};fallbackVY=0;flightBoost=false;
+  document.body.classList.toggle('game-focus',!!owner);$('retro-pad').hidden=!owner||!!session;$('retro-release').hidden=!owner||!!session;
   document.body.classList.toggle('flat-retro-focus',owner==='md.retro'&&!session);
   // The selected screen (or direct flat iframe) is the only game picture.
   // Keep the logical activity open, but clear its floating board.
@@ -1028,9 +1035,23 @@ window.addEventListener('keydown',e=>{
   }
 });window.addEventListener('keyup',e=>{keys.delete(e.key.toLowerCase());gameKeys.delete(e.key.toLowerCase());heldKeys.delete(e.key.toLowerCase())});
 window.addEventListener('blur',()=>{gameInput.release();keys.clear();heldKeys.clear();releaseStick();endGrab(true)});
-for(const [name,index] of Object.entries({up:4,down:5,left:6,right:7,b:0,a:8,y:1,x:9,start:3,select:2,l:10,r:11})){
- const el=$('retro-'+name);el.addEventListener('pointerdown',e=>{if(!gameInput.owner)return;e.preventDefault();el.setPointerCapture?.(e.pointerId);touchMask|=1<<index;el.classList.add('retro-pressed')});
- for(const event of ['pointerup','pointercancel','lostpointercapture'])el.addEventListener(event,e=>{touchMask&=~(1<<index);el.classList.remove('retro-pressed')})
+// Keep each touch independent, so sliding a direction does not release a
+// simultaneous jump/action. Capture the whole D-pad, not individual arrows.
+const directionPad=$('retro-direction');
+directionPad.addEventListener('pointerdown',e=>{
+ if(!gameInput.owner)return;e.preventDefault();directionPointers.add(e.pointerId);
+ directionPad.setPointerCapture?.(e.pointerId);
+ setTouchPointer(e.pointerId,touchDirectionMask(e.clientX,e.clientY,directionPad.getBoundingClientRect()));
+});
+directionPad.addEventListener('pointermove',e=>{
+ if(gameInput.owner&&directionPointers.has(e.pointerId))setTouchPointer(e.pointerId,touchDirectionMask(e.clientX,e.clientY,directionPad.getBoundingClientRect()));
+});
+for(const event of ['pointerup','pointercancel','lostpointercapture'])directionPad.addEventListener(event,e=>{directionPointers.delete(e.pointerId);setTouchPointer(e.pointerId,0)});
+for(const [name,index] of Object.entries(touchButtons)){
+ if(index>=4&&index<=7)continue;
+ const el=$('retro-'+name);
+ el.addEventListener('pointerdown',e=>{if(!gameInput.owner)return;e.preventDefault();el.setPointerCapture?.(e.pointerId);setTouchPointer(e.pointerId,1<<index)});
+ for(const event of ['pointerup','pointercancel','lostpointercapture'])el.addEventListener(event,e=>setTouchPointer(e.pointerId,0));
 }
 $('retro-release').addEventListener('click',()=>hidePanel());
 $('phone-video-toggle').addEventListener('click',()=>media.toggle());
