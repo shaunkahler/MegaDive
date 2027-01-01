@@ -30,20 +30,16 @@ function normalizeOnline(item){
  return {...item,kind:item.kind||(/\.(mp4|webm|mkv|mov|m4v|ogv)$/i.test(item.name)?'video':'game'),onlineId:item.onlineId||item.id};
 }
 export function onlineItemURL(entry){
- const id=encodeURIComponent(entry.onlineId||entry.id);
+ const raw=String(entry.onlineId||entry.id),id=encodeURIComponent(raw);
  const etag=entry.etag?'?etag='+encodeURIComponent(entry.etag):'';
  if(entry.kind==='video'||String(entry.onlineId||entry.id).startsWith('v/'))return '/api/media/items/'+id+etag;
- return '/api/media/games/'+id+etag;
+ return '/api/media/games/'+raw.split('/').map(encodeURIComponent).join('/')+etag;
 }
 export async function readOnline(entry,{fetcher=fetch,onProgress}={}){
  const id=entry.onlineId||entry.id;
  if(entry.kind==='video'||String(id).startsWith('v/'))throw Error('Play online videos from the stream URL.');
- const paths=['/api/media/items/'+encodeURIComponent(id),'/api/media/games/'+encodeURIComponent(id)+(entry.etag?'?etag='+encodeURIComponent(entry.etag):'')];
- let response=null;
- for(const path of paths){
-  response=await fetcher(path,{cache:'no-store',credentials:'same-origin'});
-  if(response.ok||response.status!==404)break;
- }
+ // Both Worker generations implement the legacy game route and its ETag check.
+ const response=await fetcher(onlineItemURL(entry),{cache:'no-store',credentials:'same-origin'});
  if(!response?.ok){
   let message='Could not fetch this item.';
   try{message=(await response.json()).error||message}catch{}
@@ -84,12 +80,6 @@ export async function uploadOnline(file,{fetcher=fetch,onProgress}={}){
  return readJSON(await fetcher('/api/media/uploads/'+encodeURIComponent(id)+'/finish',{method:'POST',headers:head,credentials:'same-origin'}));
 }
 export async function removeOnline(entry,fetcher=fetch){
- const raw=String(entry.onlineId||entry.id),id=encodeURIComponent(raw);
- const path=raw.startsWith('v/')||entry.kind==='video'?'/api/media/items/'+id:'/api/media/games/'+id+'?etag='+encodeURIComponent(entry.etag||'');
- const response=await fetcher(path,{method:'DELETE',headers:head,credentials:'same-origin'});
- if(response.status===404&&!raw.startsWith('v/')){
-  await readJSON(await fetcher('/api/media/items/'+id,{method:'DELETE',headers:head,credentials:'same-origin'}));
-  return;
- }
+ const response=await fetcher(onlineItemURL(entry),{method:'DELETE',headers:head,credentials:'same-origin'});
  await readJSON(response);
 }
