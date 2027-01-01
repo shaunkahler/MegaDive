@@ -390,7 +390,7 @@ test('XR game capture freezes simulation while rendering tracked frames and resu
 test('first mobile gesture requests fullscreen once, without stealing XR or file-picker actions',()=>{
  const w=world(false);
  w.run("matchMedia=()=>({matches:true});globalThis.requests=0;document.documentElement.requestFullscreen=()=>{requests++;return Promise.resolve()};navigator.userActivation={isActive:true}");
- w.run("startMobileFullscreen({isTrusted:false});startMobileFullscreen({isTrusted:true,target:{closest:()=>true}});canXR=true;startMobileFullscreen({isTrusted:true});canXR=false");
+ w.run("startMobileFullscreen({isTrusted:false});startMobileFullscreen({isTrusted:true,target:{closest:()=>true}});canXR=true");
  assert.equal(w.run('requests'),0);
  w.run("startMobileFullscreen({isTrusted:true});startMobileFullscreen({isTrusted:true})");
  assert.equal(w.run('requests'),1);
@@ -401,4 +401,15 @@ test('a captured XR game hides the duplicate physical panel and Back to world cl
  assert.equal(w.run('panel.visible'),true);assert.equal(w.run('panelUpdates.at(-1).visible'),false);
  w.run('hidePanel()');assert.equal(w.run('gameInput.owner'),null);assert.equal(w.run('panel.visible'),false);
  assert.equal(w.run('activities.active()'),null);assert.equal(w.run('panelUpdates.at(-1).visible'),false);
+});
+
+test('fullscreen stays independent of immersive VR support and XR permission errors',async()=>{
+ const w=world(false);
+ w.run("document.documentElement.requestFullscreen=()=>Promise.resolve();navigator.xr={isSessionSupported:async()=>true};updateFullscreenControl()");
+ await w.run('probeXR()');
+ assert.equal(w.run("$('vr').hidden"),false);assert.equal(w.run("$('fullscreen').hidden"),false);
+ assert.equal(w.run("$('fullscreen').textContent"),'Full screen');
+ w.run("document.fullscreenElement={};updateFullscreenControl()");assert.equal(w.run("$('fullscreen').textContent"),'Exit full screen');
+ w.run("navigator.xr={isSessionSupported:async()=>{throw Error('Permission denied')}}");
+ await w.run('probeXR()');assert.equal(w.run("$('vr').hidden"),true);assert.equal(w.run("$('fullscreen').hidden"),false);
 });

@@ -1197,7 +1197,7 @@ async function enterVR(){
   finally{entering=false}
 }
 // A browser tab cannot enter fullscreen without transient user activation.
- // Try once on the first deliberate mobile interaction, keeping native XR separate.
+// Try once on the first deliberate mobile interaction, keeping native XR separate.
 let canXR=false,autoFullscreenAttempted=false;
 function requestFlatFullscreen(report=false){
  const root=document.documentElement;
@@ -1214,17 +1214,28 @@ function toggleFullscreen(){
  requestFlatFullscreen(true);
 }
 function startMobileFullscreen(e){
- if(autoFullscreenAttempted||canXR||session||spatial||!matchMedia('(pointer: coarse)').matches)return;
- if(e?.isTrusted===false||e?.target?.closest?.('#vr,#retro-picker,#online-picker,#html-lab,#launch,a,input,textarea,select'))return;
+ if(autoFullscreenAttempted||session||entering||spatial||!matchMedia('(pointer: coarse)').matches)return;
+ if(e?.isTrusted===false||e?.target?.closest?.('#vr,#fullscreen,#retro-picker,#online-picker,#html-lab,#launch,a,input,textarea,select'))return;
  if(navigator.userActivation?.isActive===false)return;
  autoFullscreenAttempted=true;requestFlatFullscreen();
 }
-$('vr').addEventListener('click',()=>{if(canXR)enterVR();else toggleFullscreen()});
+function updateFullscreenControl(){
+ const b=$('fullscreen');b.hidden=typeof document.documentElement.requestFullscreen!=='function';
+ b.textContent=document.fullscreenElement?'Exit full screen':'Full screen';
+}
+async function probeXR(){
+ let supported=false;try{supported=!!navigator.xr&&await navigator.xr.isSessionSupported('immersive-vr')}catch{}
+ canXR=supported;$('vr').hidden=!supported;$('vr').disabled=!supported;
+}
+$('vr').addEventListener('click',()=>{if(canXR)enterVR()});
+$('fullscreen').addEventListener('click',toggleFullscreen);
 document.addEventListener('pointerup',startMobileFullscreen,true);
 document.addEventListener('click',startMobileFullscreen,true);
-document.addEventListener('fullscreenchange',()=>{if(!canXR)$('vr').textContent=document.fullscreenElement?'Exit full screen':'Full screen'});
-(async()=>{let supported=false;try{supported=!!navigator.xr&&await navigator.xr.isSessionSupported('immersive-vr')}catch{}canXR=supported;$('support').textContent='';$('vr').textContent=supported?'Enter VR':document.fullscreenElement?'Exit full screen':'Full screen';$('vr').disabled=!supported&&!document.documentElement.requestFullscreen;
- if(!supported&&navigator.userActivation?.isActive)startMobileFullscreen();
-})()
+document.addEventListener('fullscreenchange',updateFullscreenControl);
+updateFullscreenControl();void probeXR();
+// WebXR capability is independent from Fullscreen API support and permissions.
+// A phone reporting immersive-vr still gets flat fullscreen on its first tap.
+if(navigator.userActivation?.isActive)startMobileFullscreen();
+navigator.xr?.addEventListener?.('devicechange',()=>{void probeXR()});
 window.addEventListener('pagehide',()=>{gameInput.release();storePose();flushCatalog()});
 window.addEventListener('pageshow',()=>{navigating=false;last=0;releaseStick();keys.clear();if(spatial)pollBrowser()});
