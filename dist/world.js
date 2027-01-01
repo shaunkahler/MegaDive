@@ -1,8 +1,8 @@
 import {layoutWheel,wheelHit,drawWheel,PointerOwner} from './radial-menu.js';
-import {createSpatialRuntime} from './spatial-runtime.js';
+import {createSpatialRuntime} from './spatial-runtime.js?v=2';
 import {panelRayHit,summonPose,TurnController,turnAroundHead,flatHalfHeight,screenRectFits} from './spatial-controls.js';
-import {WORLDS} from './world-layout.js';
-import {seatedPose,standingPose,saveStandingPose,seatedMediaPose,hitFurniture,facingSeat,aimPose,projectScreenRect} from './lounge.js';
+import {WORLDS} from './world-layout.js?v=2';
+import {seatedPose,standingPose,saveStandingPose,seatedMediaPose,hitFurniture,facingSeat,fitGamePicture,frameTelevision} from './lounge.js?v=2';
 import {WorldCatalog,createSDK,createObject,decodeCatalog,worldSpec,FORMAT,clampScale} from './platform-core.js';
 import {AssetLibrary} from './asset-library.js';
 import {createCreatorUI} from './creator-ui.js';
@@ -205,6 +205,7 @@ const gameInput=new InputRouter(owner=>{
   runtime.setPanel({...panel,visible:panel.visible&&owner!=='md.retro'});
   for(const name of ['up','down','left','right','a','b','x','y','l','r','start','select'])$('retro-'+name).classList.remove('retro-pressed');
   runtime.setSimulationFrozen?.(!!owner);
+  if(owner==='md.retro'&&seated&&!tvAnchor)tvAnchor=facingSeat(seated,activeWorld.televisions).television||null;
   if(owner==='md.retro'&&!session)freezeWorldBackdrop();
   else clearWorldBackdrop();
   if(owner){hover='';runtime.setFurnitureCue?.(null);$('platform-status').textContent=''}
@@ -218,26 +219,29 @@ function freezeCanvas(){
 function freezeWorldBackdrop(){
  if(session)return;
  if(!freezePose)freezePose={...player};
- if(tvAnchor?.center||tvAnchor?.pose)player=aimPose(player,tvAnchor.center||[tvAnchor.pose.x,tvAnchor.pose.y,tvAnchor.pose.z]);
- // The live emulator is composited separately. Keep the still world free of the
- // spatial game plane so the backdrop does not show a second black screen.
- try{if(media.kind()==='game')media.stop();else runtime.clearMedia?.();lastGameFrame=null}catch{}
- try{runtime.render(player,0,false,[],performance.now())}catch{}
+ const viewW=canvas.clientWidth||1,viewH=canvas.clientHeight||1,viewport=canvas.getBoundingClientRect?.();
+ const originX=viewport?.left||0,originY=viewport?.top||0;
+ const box=el=>{const r=el?.getBoundingClientRect?.();return r&&r.width>0&&r.height>0?{left:r.left-originX,top:r.top-originY,width:r.width,height:r.height}:null};
+ const groups=[box($('retro-direction')),box($('retro-buttons'))].filter(Boolean);
+ const limit=groups.length?Math.min(...groups.map(r=>r.top)):(viewW<viewH ? .628*viewH-.16*viewW : .66*viewH);
+ const blockers=[$('retro-release'),$('radio-view'),document.querySelector?.('#radio-view .radio-dock-tools'),document.querySelector?.('#radio-view .radio-dock-status')].map(box).filter(Boolean);
+ const pose=tvAnchor?.pose,area=fitGamePicture(viewW,viewH,limit,blockers,pose?.w>0&&pose?.h>0?pose.w/pose.h:4/3);
+ const framed=pose&&area?frameTelevision(pose,area,viewW,viewH):null;
+ // This capture-only camera is separate from the saved seated/standing pose.
+ // The same projected CRT rectangle is used by the live emulator.
+ try{if(media.kind()==='game')media.stop();else runtime.clearMedia?.();lastGameFrame=null;runtime.setFurnitureCue?.(null)}catch{}
+ try{runtime.render(framed?.player||freezePose,0,false,[],performance.now(),framed?.viewOffset||null)}catch{}
  try{
   const freeze=freezeCanvas(),src=canvas;
   freeze.width=src.width||src.clientWidth||1;freeze.height=src.height||src.clientHeight||1;
   freeze.getContext?.('2d')?.drawImage?.(src,0,0);
  }catch{}
  worldFrozen=true;document.body.classList.add('world-frozen');
- const pose=tvAnchor?.pose,viewW=canvas.clientWidth||1,viewH=canvas.clientHeight||1;
- const rect=pose?projectScreenRect(pose,player,viewW,viewH):null;
- // An extremely close TV may be clipped; center the game in the free
- // picture area instead of spilling its live iframe across the controls.
- const viewport=canvas.getBoundingClientRect?.();
- flatGameRect=screenRectFits(rect,viewW,viewH)?{...rect,left:rect.left+(viewport?.left||0),top:rect.top+(viewport?.top||0)}:null;
+ const rect=framed?.rect||area;
+ flatGameRect=screenRectFits(rect,viewW,viewH)?{...rect,left:rect.left+originX,top:rect.top+originY}:null;
 }
 function clearWorldBackdrop(){
- if(freezePose){player={...player,yaw:freezePose.yaw,pitch:freezePose.pitch};freezePose=null}
+ if(freezePose){player=freezePose;freezePose=null}
  worldFrozen=false;flatGameRect=null;document.body.classList.remove('world-frozen');
 }
 function downloadLocal(blob,name){const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name.replace(/[^a-zA-Z0-9._-]/g,'_');document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),15000)}
@@ -1113,8 +1117,8 @@ function refreshCapturedGame(){
  return false
 }
 window.addEventListener('resize',()=>{if(!refreshCapturedGame()&&focusPanel&&!session)summonPanel()});
-// A docked radio may change the usable picture area without resizing the window.
-if(typeof ResizeObserver==='function')new ResizeObserver(()=>refreshCapturedGame()).observe(canvas);
+// Recompose once when the dock or viewport changes size, never on every frame.
+if(typeof ResizeObserver==='function'){const observer=new ResizeObserver(()=>refreshCapturedGame());observer.observe(canvas);observer.observe($('radio-view'));}
 function desktopRay(x,y){const m=camera(player.x,1.68+(player.y||0),player.z,player.yaw,player.pitch),f=flatHalfHeight(canvas.clientWidth,canvas.clientHeight),a=canvas.clientWidth/canvas.clientHeight;const xx=(x/canvas.clientWidth*2-1)*f*a,yy=(1-y/canvas.clientHeight*2)*f;return{o:pos(m),d:norm([m[0]*xx+m[4]*yy-m[8],m[1]*xx+m[5]*yy-m[9],m[2]*xx+m[6]*yy-m[10]])}}
 let last=0;let entering=false;
 function playerTransform(){return model(player.x,baseHeight+(player.y||0),player.z,1,1,1,player.yaw)}

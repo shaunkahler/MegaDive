@@ -487,5 +487,30 @@ test('return is separated from the compact controller and the right-side radio',
  assert.match(html,/<button id="retro-release"[^>]*hidden>Return to world<\/button>\s*<div id="retro-pad"/);
  assert.match(css,/#retro-release\{position:fixed;top:max\(8px,env\(safe-area-inset-top\)\);left:max\(8px,env\(safe-area-inset-left\)\)/);
  assert.match(css,/radio-docked:not\(\[hidden\]\)\) #retro-release\{max-width: min\(150px,max\(1px,calc\(100vw - 216px/);
- assert.match(css,/--retro-step:calc\(\.76 \* var\(--retro-key\)\)/);
+ assert.match(css,/--retro-row:62\.8%;--retro-system-row:75\.1%/);
+ assert.match(css,/\.retro-buttons\{left:78\.3%\}/);
+ assert.match(css,/\.retro-direction\{left:21\.5%/);
+ assert.match(css,/--retro-key:clamp\(30px,11\.6vw,64px\)/);
+});
+
+test('game capture aligns the selected TV to the safe picture while preserving the centered seat pose',()=>{
+ const w=world(false);
+ w.run(`canvas.clientWidth=360;canvas.clientHeight=780;
+ activeWorld.seats=[{id:'middle',label:'Couch',eye:[0,1.26,3],stand:[0,0,2],center:[0,.74,3],yaw:0,half:[1,.36,.49],cue:[0,1.23,3]}];
+ activeWorld.televisions=[{id:'tv',center:[0,1.22,0],pose:{x:-.11,y:1.26,z:.4,yaw:0,w:1.58,h:.74}}];
+ sitAt(activeWorld.seats[0]);hidePanel();
+ $('retro-direction').getBoundingClientRect=()=>({left:22,top:432,width:114,height:114});
+ $('retro-buttons').getBoundingClientRect=()=>({left:224,top:432,width:114,height:114});
+ $('retro-release').getBoundingClientRect=()=>({left:8,top:26,width:116,height:40});
+ $('radio-view').getBoundingClientRect=()=>({left:157,top:26,width:200,height:242});
+ globalThis.view=null;globalThis.drawsForGame=0;runtime.render=(...a)=>{view=a;drawsForGame++};globalThis.before=JSON.stringify(player);
+ gameInput.capture('md.retro',()=>{});`);
+ assert.equal(w.run('tvAnchor.id'),'tv');
+ assert.equal(w.run('JSON.stringify(player)'),w.run('before'));
+ assert.equal(w.run('view[0].x'),-.11);
+ assert(Math.abs(w.run('view[0].y')+1.68-1.26)<1e-6);
+ assert.equal(w.run('view[0].pitch'),0);
+ assert(w.run('flatGameRect.top>=268&&flatGameRect.top+flatGameRect.height<432'));
+ w.run('frameLoop(1016,null);frameLoop(1032,null)');assert.equal(w.run('drawsForGame'),1);
+ w.run('gameInput.release()');assert.equal(w.run('JSON.stringify(player)'),w.run('before'));
 });

@@ -1,9 +1,9 @@
 import * as THREE from './three.module.min.js';
-import {makeWorld,disposeWorld} from './world-layout.js';
+import {makeWorld,disposeWorld} from './world-layout.js?v=2';
 import {createObjectLayer} from './world-objects.js';
 import {initializePhysics,PhysicalWorld} from './physical-world.js';
 import {DOCK_HEIGHT,DOCK_GAP,panelRayHit,flatVerticalFov} from './spatial-controls.js';
-import {hitFurniture} from './lounge.js';
+import {hitFurniture} from './lounge.js?v=2';
 export function createSpatialRuntime(canvas,board,dockBoard){
   const renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'high-performance',preserveDrawingBuffer:true});
   renderer.outputColorSpace=THREE.SRGBColorSpace;
@@ -72,7 +72,7 @@ export function createSpatialRuntime(canvas,board,dockBoard){
     },
     setLoop(fn){renderer.setAnimationLoop(fn)},
     async startXR(session,type,space){renderer.xr.setReferenceSpaceType(type);camera.position.set(0,0,0);camera.rotation.set(0,0,0);await renderer.xr.setSession(session);renderer.xr.setReferenceSpace(space)},
-    render(player,baseHeight,isXR,rays=[],time=performance.now()){
+    render(player,baseHeight,isXR,rays=[],time=performance.now(),viewOffset=null){
       // Tracked XR eye poses and the game texture still render, but no authored
       // object motion or per-frame physics-pose/helper work runs during capture.
       if(!simulationFrozen)authored.update(time,poses);toastMesh.visible=isXR&&!panel.visible&&performance.now()<toastUntil;
@@ -81,9 +81,10 @@ export function createSpatialRuntime(canvas,board,dockBoard){
         const w=canvas.clientWidth||1,h=canvas.clientHeight||1;
         if(w!==width||h!==height){width=w;height=h;renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.6));renderer.setSize(w,h,false);camera.aspect=w/h;camera.fov=flatVerticalFov(w,h);camera.updateProjectionMatrix()}
         camera.position.set(0,1.68,0);camera.rotation.set(player.pitch,0,0);
+        if(viewOffset){camera.fov=viewOffset.fov||flatVerticalFov(w,h);camera.setViewOffset(w,h,viewOffset.x,viewOffset.y,w,h)}
       }
       beams.forEach(({g,beam,point},i)=>{const r=rays[i];g.visible=!!r;if(!r)return;const candidates=[panelRayHit(panelPose||{},r),panelRayHit(media?.pose||{},r),authored.hit(r,5),hitFurniture(world,r)].filter(Boolean).sort((a,b)=>a.t-b.t),length=candidates[0]?.t??3.5;a.fromArray(r.o);b.fromArray(r.d);beam.position.copy(a).addScaledVector(b,length/2);beam.quaternion.setFromUnitVectors(up,b);beam.scale.y=length;point.position.copy(a).addScaledVector(b,length)});
-      renderer.render(scene,camera);
+      try{renderer.render(scene,camera)}finally{if(!isXR&&viewOffset){camera.fov=flatVerticalFov(width,height);camera.clearViewOffset()}}
       if(lastTime>0&&time>lastTime){const fps=1000/(time-lastTime);metrics.fps=metrics.fps?metrics.fps*.93+fps*.07:fps}
       lastTime=time;metrics.drawCalls=renderer.info.render.calls;metrics.triangles=renderer.info.render.triangles;metrics.objects=objects.length;
     }

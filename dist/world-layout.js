@@ -24,12 +24,13 @@ function lounge(id,x,z,yaw,style='#af6653'){
  b(0,.24,.03,2.35,.25,.94,'#5f4940');b(0,.47,.03,2.28,.28,.93,style);
  b(0,.86,.37,2.26,.63,.25,style);
  for(const side of [-1,1]){b(side*1.06,.65,.02,.23,.46,.93,style);b(side*.92,.11,-.28,.12,.22,.13,'#51453a');b(side*.92,.11,.34,.12,.22,.13,'#51453a');}
- for(const [i,lx] of [-.50,.50].entries()){
+ for(const lx of [-.50,.50]){
   b(lx,.63,-.04,.93,.16,.68,'#e3b793');b(lx,.87,.21,.92,.42,.14,'#d59776');
-  const eye=localPoint(x,z,yaw,lx,1.29,-.04),center=localPoint(x,z,yaw,lx,.74,.02),stand=localPoint(x,z,yaw,lx,0,-1.18);
-  seats.push({id:id+'-seat-'+i,label:'Couch',eye,stand,center,yaw,half:[.46,.36,.49],cue:localPoint(x,z,yaw,lx,1.23,.08)});
   const collider=localPoint(x,z,yaw,lx,0,.02);blocks.push([collider[0],collider[2],.58]);
  }
+ // The entire couch is one central seating target, not two narrow cushion hitboxes.
+ const eye=localPoint(x,z,yaw,0,1.26,-.04),center=localPoint(x,z,yaw,0,.74,.02),stand=localPoint(x,z,yaw,0,0,-1.18);
+ seats.push({id:id+'-seat-center',label:'Couch',eye,stand,center,yaw,half:[1.03,.36,.49],cue:localPoint(x,z,yaw,0,1.23,.08)});
  // Original cel-inspired CRT cabinet with warm wood trim and colored controls.
  const p=localPoint(x,z,yaw,0,0,-3.30),tx=p[0],tz=p[2],t=(lx,y,lz,sx,sy,sz,color)=>furnitureBox(tx,tz,yaw,lx,y,lz,sx,sy,sz,color);
  t(0,.35,0,1.75,.64,.70,'#694838');t(0,.70,0,2.02,.12,.81,'#ba865d');

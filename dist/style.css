@@ -64,35 +64,46 @@ button:disabled{display:none}
 .module-frame{position:fixed;left:0;top:0;width:640px;height:480px;border:0;opacity:0;pointer-events:none;z-index:-1}
 .module-frame.module-frame-visible{left:50%;top:auto;bottom:16px;transform:translateX(-50%);width:min(480px,94vw);height:166px;opacity:1;pointer-events:auto;z-index:24;border:1px solid #a9efe0;border-radius:12px}
 body.immersive .module-frame-visible{opacity:0;pointer-events:none;z-index:-1}
-/* Compact translucent game controls leave the frozen world visible underneath.
-   Only the control targets, including the directional touch surface, receive input. */
-:root{--retro-key:clamp(32px,11.2vw,44px);--retro-step:calc(.76 * var(--retro-key));--retro-cluster:calc(2 * var(--retro-step) + var(--retro-key));--retro-deck-height:calc(var(--retro-cluster) + 55px + env(safe-area-inset-bottom,0px))}
-#retro-pad{position:fixed;bottom:0;left:0;right:0;height:var(--retro-deck-height);display:grid;grid-template-columns:1fr minmax(0,auto) 1fr;align-items:center;gap:4px;z-index:6;padding:5px max(13px,env(safe-area-inset-right)) calc(15px + env(safe-area-inset-bottom,0px)) max(13px,env(safe-area-inset-left));background:transparent;pointer-events:none;touch-action:none;user-select:none}
+/* Game controls use reference-relative thumb positions. No backing panel.
+   The portrait centers are approximately (21.5%, 62.8%) and (78.3%, 62.8%). */
+:root{--retro-key:clamp(30px,11.6vw,64px);--retro-step:clamp(26px,10.2vw,56px);--retro-cluster:calc(2 * var(--retro-step) + var(--retro-key));--retro-dstep:calc(.94 * var(--retro-step));--retro-dwide:calc(.85 * var(--retro-key));--retro-dlong:calc(var(--retro-cluster) - 2 * var(--retro-dstep));--retro-row:62.8%;--retro-system-row:75.1%}
+#retro-pad{position:fixed;inset:0;display:block;z-index:6;background:transparent;pointer-events:none;touch-action:none;user-select:none}
 #retro-pad[hidden],body.immersive #retro-pad,#retro-release[hidden],body.immersive #retro-release{display:none}
 #retro-pad button,#retro-release{pointer-events:auto;background:rgb(16 38 58 / .38);border:1.5px solid rgb(241 252 255 / .56);color:white;text-shadow:0 1px 3px #081e2c,0 0 4px #081e2c;box-shadow:none;touch-action:none;user-select:none}
-#retro-pad button{padding:0;min-width:0;min-height:0;height:var(--retro-key);width:var(--retro-key);border-radius:50%;font-size:15px;justify-self:center;align-self:center}
+#retro-pad button{padding:0;min-width:0;min-height:0;height:var(--retro-key);width:var(--retro-key);border-radius:50%;font-size:clamp(15px,4.5vw,26px);justify-self:center;align-self:center}
 #retro-pad button:active,#retro-pad button.retro-pressed{background:rgb(169 239 224 / .70);color:#10263a;text-shadow:none;transform:none}
-.retro-side{display:flex;flex-direction:column;align-items:center;gap:4px;width:max-content;max-width:100%}
-.retro-right{justify-self:end}
-.retro-direction,.retro-buttons{display:grid;grid-template-columns:repeat(3,var(--retro-step));grid-template-rows:repeat(3,var(--retro-step));width:var(--retro-cluster);height:var(--retro-cluster);padding:calc((var(--retro-key) - var(--retro-step)) / 2)}
-/* Directional drags include the invisible center and corners for diagonals. */
-.retro-direction{pointer-events:auto;touch-action:none}
+.retro-side,.retro-center,.retro-system{display:contents}
+.retro-direction,.retro-buttons{position:absolute;top:var(--retro-row);transform:translate(-50%,-50%);display:grid;grid-template-columns:repeat(3,var(--retro-step));grid-template-rows:repeat(3,var(--retro-step));width:var(--retro-cluster);height:var(--retro-cluster);padding:calc((var(--retro-key) - var(--retro-step)) / 2)}
+.retro-direction{left:21.5%;pointer-events:auto;touch-action:none;grid-template-columns:repeat(3,var(--retro-dstep));grid-template-rows:repeat(3,var(--retro-dstep));padding:calc((var(--retro-cluster) - 3 * var(--retro-dstep)) / 2)}
+.retro-buttons{left:78.3%}
+#retro-pad .retro-buttons button{font-size:clamp(18px,7.2vw,38px);font-weight:500}
 #retro-up,#retro-x{grid-area:1/2}#retro-left,#retro-y{grid-area:2/1}#retro-right,#retro-a{grid-area:2/3}#retro-down,#retro-b{grid-area:3/2}
-#retro-pad .retro-direction button{border-radius:9px;font-size:19px}
-#retro-pad .retro-shoulder{height:29px;width:78%;border-radius:9px}
-.retro-center{display:grid;justify-items:center;align-self:center;min-width:0;align-content:center}
-.retro-system{display:flex;gap:4px;justify-content:center}
-#retro-pad .retro-center button{width:auto;height:36px;min-width:0;padding:0 8px;border-radius:12px;font-size:12px}
-/* Return is a separate action, away from both thumbs and the top-right player. */
+#retro-pad .retro-direction button{border-radius:10px;font-size:clamp(16px,4.5vw,26px);width:var(--retro-dwide);height:var(--retro-dlong)}
+#retro-pad #retro-left,#retro-pad #retro-right{width:var(--retro-dlong);height:var(--retro-dwide)}
+#retro-pad .retro-shoulder,#retro-pad .retro-system button{position:absolute;top:var(--retro-system-row);transform:translate(-50%,-50%);width:clamp(34px,10vw,56px);height:clamp(29px,3.9dvh,43px);border-radius:8px;font-size:clamp(11px,3.5vw,18px)}
+#retro-pad .retro-shoulder:active,#retro-pad .retro-shoulder.retro-pressed,#retro-pad .retro-system button:active,#retro-pad .retro-system button.retro-pressed{transform:translate(-50%,-50%)}
+#retro-l{left:max(6.8%,calc(env(safe-area-inset-left,0px) + 19px))}#retro-r{left:min(93.1%,calc(100% - env(safe-area-inset-right,0px) - 19px))}
+#retro-select{left:40%;font-size:clamp(10px,2.85vw,14px)!important}#retro-start{left:60%;font-size:clamp(10px,2.85vw,14px)!important}
+/* Return stays far away from gameplay input and the top-right radio. */
 #retro-release{position:fixed;top:max(8px,env(safe-area-inset-top));left:max(8px,env(safe-area-inset-left));z-index:6;min-height:40px;max-width:150px;padding:6px 10px;border-radius:12px;font-size:13px;line-height:1.15;white-space:normal}
 body:has(#radio-view.radio-docked:not([hidden])) #retro-release{max-width: min(150px,max(1px,calc(100vw - 216px - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px))))}
 body.game-focus #hud .touch,body.game-focus #hud .lower,body.game-focus #hud .hint{visibility:hidden}
-@media(max-width:330px){#retro-pad{padding-inline:max(7px,env(safe-area-inset-left)) max(7px,env(safe-area-inset-right))}#retro-pad .retro-center button{padding-inline:6px}}
-@media(orientation:landscape) and (max-height:600px){
- :root{--retro-key:clamp(30px,11dvh,40px);--retro-deck-height:calc(var(--retro-cluster) + 16px + env(safe-area-inset-bottom,0px))}
- #retro-pad{align-items:end;padding-top:0;padding-bottom:calc(10px + env(safe-area-inset-bottom,0px))}
- .retro-side{flex-direction:row;gap:7px}.retro-right .retro-shoulder{order:1}
- #retro-pad .retro-shoulder{height:var(--retro-key);width:44px}
+/* Landscape uses the short side for consistent physical button size.
+   Both thumb groups stay near their own side, even when the radio is docked. */
+@media(orientation:landscape){
+ :root{--retro-key:clamp(28px,11.6dvh,60px);--retro-step:clamp(24px,10.2dvh,54px);--retro-row:calc(100% - var(--retro-cluster) / 2 - max(5px,env(safe-area-inset-bottom,0px)));--retro-system-row:var(--retro-row)}
+ .retro-direction{left:20%}.retro-buttons{left:80%}
+ #retro-pad button{font-size:clamp(15px,4.5dvh,26px)}
+ #retro-pad .retro-buttons button{font-size:clamp(18px,7.2dvh,38px)}
+ #retro-pad .retro-direction button{font-size:clamp(16px,4.5dvh,26px)}
+ #retro-pad .retro-shoulder,#retro-pad .retro-system button{width:clamp(34px,10dvh,56px);height:clamp(29px,8.5dvh,43px);font-size:clamp(11px,3.5dvh,18px)}
+ #retro-select{left:44%}#retro-start{left:56%}
+}
+/* Very short landscape screens cannot fit a full controller beneath the
+   official player. Keep the face cluster clear to its left in that case. */
+@media(orientation:landscape) and (max-height:315px){
+ body:has(#radio-view.radio-docked:not([hidden])) .retro-buttons{left:min(80%,calc(100% - 204px - var(--retro-cluster) / 2 - env(safe-area-inset-right,0px)))}
+ body:has(#radio-view.radio-docked:not([hidden])) #retro-r{left:min(93.1%,calc(100% - 204px - 20px - env(safe-area-inset-right,0px)));top:calc(var(--retro-row) - var(--retro-cluster) / 2 - 20px)}
 }
 /* The actual file input receives the tap even when a scripted picker is blocked. */
 #retro-picker{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:5;overflow:hidden;white-space:nowrap;background:#84efdb;color:#10263a;box-shadow:0 3px 12px #06192b40;border-radius:36px;padding:15px 26px;font:650 1rem system-ui}
@@ -155,12 +166,12 @@ body{touch-action:auto}
    emulator directly. Continuous world rendering stays off. */
 #world-freeze{position:fixed;top:0;left:0;width:100vw;height:100dvh;display:none;z-index:0;pointer-events:none}
 body.world-frozen #world-freeze{display:block}
-body.flat-retro-focus{background:#10263a;--retro-picture-top:0px;--retro-picture-side:0px;--retro-picture-height:max(1px,calc(100dvh - var(--retro-deck-height) - var(--retro-picture-top)));--retro-picture-width:calc(100vw - var(--retro-picture-side))}
+body.flat-retro-focus{background:#10263a}
 body.flat-retro-focus #world,body.flat-retro-focus #world-freeze{position:fixed;left:0;top:0;width:100vw;height:100dvh}
 body.flat-retro-focus #world{visibility:hidden}
 .module-frame.module-frame-phone-game{
- left:calc(var(--retro-picture-width,100vw) / 2);top:calc(var(--retro-picture-top,0px) + var(--retro-picture-height,100dvh) / 2);bottom:auto;
- transform:translate(-50%,-50%);width:min(var(--retro-picture-width,100vw),max(1px,calc(1.333333 * (var(--retro-picture-height,100dvh) - 8px))));
+ left:50%;top:28%;bottom:auto;
+ transform:translate(-50%,-50%);width:min(96vw,60dvh);
  height:auto;aspect-ratio:4/3;opacity:1;z-index:5;pointer-events:none;
  border:0;background:#000}
 .module-frame.module-frame-tv-game{
@@ -204,15 +215,11 @@ body.immersive .module-frame-phone-game{opacity:0;z-index:-1}
 .radio-dock-status{display:block;padding:5px 7px;font-size:12px;line-height:1.2;text-shadow:0 1px 4px #10263a}
 body:has(#radio-view.radio-docked:not([hidden])) #hud header{justify-content:flex-start;align-items:flex-start;gap:8px;padding-right:204px;flex-wrap:wrap}
 
-/* Keep the fallback game picture and controls clear of the official player.
-   These bounds affect the overlay only, never the frozen world or camera. */
-@media(orientation:portrait) and (min-height:530px){
- body.flat-retro-focus:has(#radio-view.radio-docked:not([hidden]) .radio-player:not([hidden])){--retro-picture-top:calc(245px + env(safe-area-inset-top,0px))}
+/* In tight landscape, park the radio transport immediately to the left of
+   its visible player, not across the right-hand game buttons underneath. */
+@media(orientation:landscape) and (min-width:530px) and (max-height:430px){
+ body.flat-retro-focus #radio-view.radio-docked .radio-dock-tools{position:absolute;right:100%;top:0;width:126px}
+ body.flat-retro-focus #radio-view.radio-docked .radio-dock-status{position:absolute;right:100%;top:42px;width:126px}
 }
-@media(orientation:landscape) and (min-width:640px) and (max-height:600px){
- body.flat-retro-focus:has(#radio-view.radio-docked:not([hidden])){--retro-picture-side:calc(204px + env(safe-area-inset-right,0px))}
- body.flat-retro-focus:has(#radio-view.radio-docked:not([hidden])) #retro-pad{right:var(--retro-picture-side)}
-}
-
 body:has(#radio-view.radio-docked:not([hidden])) #display-controls{justify-content:flex-start}
 body:has(#radio-view.radio-docked:not([hidden])) #display-controls button{font-size:.78rem;padding:7px 9px;min-height:36px}
