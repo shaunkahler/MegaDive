@@ -4,7 +4,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0c202c"><meta name="description" content="A local-first programmable spatial browser.">
 <title>MegaDive | Homeworld</title>
-<link rel="stylesheet" href="style.css?v=18">
+<link rel="stylesheet" href="style.css?v=19">
 <link rel="manifest" href="manifest.webmanifest">
 </head>
 <body>
@@ -45,11 +45,24 @@
 <section id="phone-media" hidden aria-label="Media library"></section>
 <section id="radio-view" hidden aria-label="Radio stations"></section>
 <div id="retro-pad" hidden aria-label="Game controls">
-  <div class="retro-direction"><button id="retro-up">↑</button><button id="retro-left">←</button><button id="retro-down">↓</button><button id="retro-right">→</button></div>
-  <div class="retro-center"><button id="retro-select">Select</button><button id="retro-start">Start</button><button id="retro-release" class="primary">Return to world</button></div>
-  <div class="retro-buttons"><button id="retro-l">L</button><button id="retro-r">R</button><button id="retro-y">Y</button><button id="retro-x">X</button><button id="retro-b">B</button><button id="retro-a">A</button></div>
+  <div class="retro-side retro-left">
+    <button id="retro-l" class="retro-shoulder">L</button>
+    <div class="retro-direction" role="group" aria-label="Directional pad">
+      <button id="retro-up" aria-label="Up">↑</button><button id="retro-left" aria-label="Left">←</button><button id="retro-right" aria-label="Right">→</button><button id="retro-down" aria-label="Down">↓</button>
+    </div>
+  </div>
+  <div class="retro-center">
+    <div class="retro-system"><button id="retro-select">Select</button><button id="retro-start">Start</button></div>
+    <button id="retro-release" type="button">Back to world</button>
+  </div>
+  <div class="retro-side retro-right">
+    <button id="retro-r" class="retro-shoulder">R</button>
+    <div class="retro-buttons" role="group" aria-label="Action buttons">
+      <button id="retro-x">X</button><button id="retro-y">Y</button><button id="retro-a">A</button><button id="retro-b">B</button>
+    </div>
+  </div>
 </div>
 <input id="video-file" type="file" accept="video/*" hidden>
 <div id="fatal" hidden><h1>3D rendering unavailable</h1><p>Open MegaDive in a WebGL 2 capable browser, such as Quest Browser.</p></div>
-<script type="module" src="world.js?v=21"></script>
+<script type="module" src="world.js?v=22"></script>
 </body></html>

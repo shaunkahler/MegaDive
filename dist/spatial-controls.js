@@ -1,5 +1,16 @@
 // Shared interaction math; independent of WebXR, Three.js and the Android bridge.
 export const DOCK_HEIGHT=.36, DOCK_GAP=.07;
+// Keep the flat camera from becoming ultrawide when a phone rotates. XR
+// continues to use the headset's own per-eye projections.
+export const FLAT_VERTICAL_FOV=60, FLAT_HORIZONTAL_LIMIT=82;
+export function flatVerticalFov(width,height){
+ const aspect=Math.max(1e-6,(width||1)/(height||1));
+ return Math.min(FLAT_VERTICAL_FOV,2*Math.atan(Math.tan(FLAT_HORIZONTAL_LIMIT*Math.PI/360)/aspect)*180/Math.PI);
+}
+export function flatHalfHeight(width,height){return Math.tan(flatVerticalFov(width,height)*Math.PI/360)}
+export function screenRectFits(rect,width,height){
+ return !!rect&&rect.width>0&&rect.height>0&&rect.left>=0&&rect.top>=0&&rect.left+rect.width<=width&&rect.top+rect.height<=height;
+}
 export function panelRayHit(p,r){
   if(!p.visible||!r)return null;
   const s=Math.sin(p.yaw),c=Math.cos(p.yaw),d=r.d[0]*s+r.d[2]*c;

@@ -102,6 +102,20 @@ test('minimize and restore keep one visible player instance and its playback pos
  view.render({...model,command:'pause',sequence:2},{docked:true});assert.deepEqual(calls.at(-1),['pause']);
  view.render(null);assert.deepEqual(calls.at(-1),['stop']);assert(root.hidden);
 });
+test('corner transport dispatches previous, play/pause and next without interrupting the iframe',()=>{
+ function node(){const classes=new Set();return {children:[],style:{},attrs:{},handlers:{},classList:{toggle(k,v){v?classes.add(k):classes.delete(k)},remove:k=>classes.delete(k)},append(...nodes){this.children.push(...nodes)},replaceChildren(){this.children=[]},addEventListener(k,v){this.handlers[k]=v},setAttribute(k,v){this.attrs[k]=v},removeAttribute(k){delete this.attrs[k]}}}
+ const calls=[],transport=[],root=node();
+ const view=createRadioView(root,(...args)=>transport.push(args[0]),{doc:{createElement:node},playerFactory:()=>({load:()=>calls.push('load'),pause:()=>calls.push('pause'),play:()=>calls.push('play'),stop:()=>calls.push('stop')})});
+ const model={stations:[],current:cat().tracks.a,showPlayer:true,playing:true,command:'play',sequence:1,trackEpoch:1};
+ view.render(model,{docked:true});
+ const buttons=root.children.find(n=>n.className==='radio-dock-tools'),[prev,toggle,next]=buttons.children;
+ assert.equal(buttons.hidden,false);assert.equal(toggle.attrs['aria-label'],'Pause');
+ prev.handlers.click();toggle.handlers.click();next.handlers.click();
+ assert.deepEqual(transport,['previous','pause','next']);
+ view.render({...model,playing:false,command:'pause',sequence:2},{docked:true});assert.equal(toggle.attrs['aria-label'],'Play');toggle.handlers.click();assert.equal(transport.at(-1),'play');
+ assert.deepEqual(calls,['load','pause']);
+ view.render({...model,showPlayer:false,playing:false,command:'stop',sequence:3},{docked:true});assert.equal(buttons.hidden,false);assert.equal(toggle.attrs['aria-label'],'Play');assert.deepEqual(calls,['load','pause','stop']);
+});
 test('all-mode includes unassigned linked tracks without changing station definitions',()=>{
  const c=normalizeRadioCatalog({...input,tracks:{...input.tracks,g:{title:'G',artist:'GG',video_id:'AbCdEfGhIj7'},h:{title:'H',artist:'HH'}}});
  const q=new RadioQueue(c,rng);q.select(ALL_STATIONS);

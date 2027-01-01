@@ -2,7 +2,7 @@ import * as THREE from './three.module.min.js';
 import {makeWorld,disposeWorld} from './world-layout.js';
 import {createObjectLayer} from './world-objects.js';
 import {initializePhysics,PhysicalWorld} from './physical-world.js';
-import {DOCK_HEIGHT,DOCK_GAP,panelRayHit} from './spatial-controls.js';
+import {DOCK_HEIGHT,DOCK_GAP,panelRayHit,flatVerticalFov} from './spatial-controls.js';
 import {hitFurniture} from './lounge.js';
 export function createSpatialRuntime(canvas,board,dockBoard){
   const renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'high-performance',preserveDrawingBuffer:true});
@@ -79,7 +79,7 @@ export function createSpatialRuntime(canvas,board,dockBoard){
       rig.position.set(player.x,(player.y||0)+(isXR?baseHeight:0),player.z);rig.rotation.y=player.yaw;
       if(!isXR){
         const w=canvas.clientWidth||1,h=canvas.clientHeight||1;
-        if(w!==width||h!==height){width=w;height=h;renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.6));renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix()}
+        if(w!==width||h!==height){width=w;height=h;renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.6));renderer.setSize(w,h,false);camera.aspect=w/h;camera.fov=flatVerticalFov(w,h);camera.updateProjectionMatrix()}
         camera.position.set(0,1.68,0);camera.rotation.set(player.pitch,0,0);
       }
       beams.forEach(({g,beam,point},i)=>{const r=rays[i];g.visible=!!r;if(!r)return;const candidates=[panelRayHit(panelPose||{},r),panelRayHit(media?.pose||{},r),authored.hit(r,5),hitFurniture(world,r)].filter(Boolean).sort((a,b)=>a.t-b.t),length=candidates[0]?.t??3.5;a.fromArray(r.o);b.fromArray(r.d);beam.position.copy(a).addScaledVector(b,length/2);beam.quaternion.setFromUnitVectors(up,b);beam.scale.y=length;point.position.copy(a).addScaledVector(b,length)});

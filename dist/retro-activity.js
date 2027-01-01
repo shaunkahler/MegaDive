@@ -323,6 +323,7 @@ export function createActivity(api){
   shelfMove(delta){moveShelf(shelf,delta);api.update()},
   shelfLaunch(){return launchIndex(shelf.selected)},
   gameFrame(){return bitmap},
+  resizeGame(){if(playing&&direct)runtime?.presentGame?.(true,api.gameScreenRect?.())},
   action(cmd,value){
    if(cmd==='cancel-pick'){cancelPick();api.update();return}
    if(picker){

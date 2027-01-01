@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {flatVerticalFov,flatHalfHeight,screenRectFits} from '../dist/spatial-controls.js';
 import {facingSeat,facingYaw,projectScreenRect,aimPose} from '../dist/lounge.js';
 import {allowedEmulatorAsset,loadEmulatorAsset,EMULATOR_CACHE} from '../dist/emulator-cache.js';
 import {createMemoryStore} from '../dist/media-store.js';
@@ -70,4 +71,14 @@ test('videos stay local when the online library cannot store them',async()=>{
  await game.action('add-files',[file]);await new Promise(r=>setImmediate(r));
  assert.equal((await store.list())[0].name,'Clip.mp4');
  game.close();
+});
+
+test('flat landscape camera caps horizontal field of view and keeps portrait unchanged',()=>{
+ assert.equal(flatVerticalFov(360,740),60);
+ const width=760,height=300,f=flatVerticalFov(width,height),horizontal=2*Math.atan(flatHalfHeight(width,height)*width/height)*180/Math.PI;
+ assert(f<40);assert(Math.abs(horizontal-82)<1e-9);
+ const player=aimPose({x:0,y:0,z:0,yaw:0,pitch:0},[0,1.68,-3]);
+ const rect=projectScreenRect({x:0,y:1.68,z:-3,yaw:0,w:1.5,h:.8},player,width,height);
+ assert(screenRectFits(rect,width,height));assert(Math.abs(rect.width-height*1.5/(6*flatHalfHeight(width,height)))<1e-8);
+ assert(!screenRectFits({...rect,top:height-1},width,height));assert(!screenRectFits(null,width,height));
 });

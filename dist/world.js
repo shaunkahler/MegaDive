@@ -1,6 +1,6 @@
 import {layoutWheel,wheelHit,drawWheel,PointerOwner} from './radial-menu.js';
 import {createSpatialRuntime} from './spatial-runtime.js';
-import {panelRayHit,summonPose,TurnController,turnAroundHead} from './spatial-controls.js';
+import {panelRayHit,summonPose,TurnController,turnAroundHead,flatHalfHeight,screenRectFits} from './spatial-controls.js';
 import {WORLDS} from './world-layout.js';
 import {seatedPose,standingPose,saveStandingPose,seatedMediaPose,hitFurniture,facingSeat,aimPose,projectScreenRect} from './lounge.js';
 import {WorldCatalog,createSDK,createObject,decodeCatalog,worldSpec,FORMAT,clampScale} from './platform-core.js';
@@ -193,6 +193,10 @@ const gameInput=new InputRouter(owner=>{
   keys.clear();gameKeys.clear();touchMask=0;releaseStick();turns.reset();faceState.clear();endGrab(true);pendingMovement={x:0,z:0};fallbackVY=0;flightBoost=false;
   document.body.classList.toggle('game-focus',!!owner);$('retro-pad').hidden=!owner||!!session;
   document.body.classList.toggle('flat-retro-focus',owner==='md.retro'&&!session);
+  // The selected screen (or direct flat iframe) is the only game picture.
+  // Keep the logical activity open, but clear its floating board.
+  runtime.setPanel({...panel,visible:panel.visible&&owner!=='md.retro'});
+  for(const name of ['up','down','left','right','a','b','x','y','l','r','start','select'])$('retro-'+name).classList.remove('retro-pressed');
   runtime.setSimulationFrozen?.(!!owner);
   if(owner==='md.retro'&&!session)freezeWorldBackdrop();
   else clearWorldBackdrop();
@@ -210,7 +214,7 @@ function freezeWorldBackdrop(){
  if(tvAnchor?.center||tvAnchor?.pose)player=aimPose(player,tvAnchor.center||[tvAnchor.pose.x,tvAnchor.pose.y,tvAnchor.pose.z]);
  // The live emulator is composited separately. Keep the still world free of the
  // spatial game plane so the backdrop does not show a second black screen.
- try{runtime.clearMedia?.();lastGameFrame=null}catch{}
+ try{if(media.kind()==='game')media.stop();else runtime.clearMedia?.();lastGameFrame=null}catch{}
  try{runtime.render(player,0,false,[],performance.now())}catch{}
  try{
   const freeze=freezeCanvas(),src=canvas;
@@ -219,7 +223,11 @@ function freezeWorldBackdrop(){
  }catch{}
  worldFrozen=true;document.body.classList.add('world-frozen');
  const pose=tvAnchor?.pose,viewW=canvas.clientWidth||1,viewH=canvas.clientHeight||1;
- flatGameRect=pose?projectScreenRect(pose,player,viewW,viewH):null;
+ const rect=pose?projectScreenRect(pose,player,viewW,viewH):null;
+ // An extremely close TV may be clipped; center the game in the free
+ // picture area instead of spilling its live iframe across the controls.
+ const viewport=canvas.getBoundingClientRect?.();
+ flatGameRect=screenRectFits(rect,viewW,viewH)?{...rect,left:rect.left+(viewport?.left||0),top:rect.top+(viewport?.top||0)}:null;
 }
 function clearWorldBackdrop(){
  if(freezePose){player={...player,yaw:freezePose.yaw,pitch:freezePose.pitch};freezePose=null}
@@ -512,7 +520,7 @@ function drawBoard(){
   const flatView=!session&&(phoneLayout()||gameInput.owner==='md.retro')&&panel.visible&&boardMode==='activity'&&activities?.active()?.app.id==='md.retro'
     ?modules.get('md.retro')?.module?.phoneMedia?.():null;
   const directFlatGame=!!(flatView?.mode==='playing'&&flatView.direct);
-  if(directFlatGame){phoneMedia.hide();wheel=null;hover='';return}
+  if(directFlatGame){phoneMedia.hide();wheel=null;hover='';runtime.setPanel({...panel,visible:false});return}
   if(phoneMedia.render(flatView)){wheel=null;hover='';runtime.markBoardDirty();return}
   const key=panel.visible?radialKey(boardMode):null;
   if(!key)announceChoice();
@@ -527,7 +535,9 @@ function drawBoard(){
   // Transparent pixels are empty space. There is no shared window, title bar
   // or dock behind the active object. Only its actual content is painted.
   if(gameInput.owner==='md.retro'&&boardMode==='activity'){
-    modules.get('md.retro')?.module?.drawGame(ctx);
+    // In immersive mode the single spatial game surface remains live.
+    // Do not place a duplicate head-facing picture or activity menu over it.
+    runtime.setPanel({...panel,visible:false});
     ctx.restore();runtime.markBoardDirty();return
   }
   if(activities.draw(boardMode,{txt,button,roundRect,croppedText,ctx,zone:(id,x,y,w,h)=>zones.push({id,x,y,w,h})})){
@@ -943,10 +953,10 @@ joystick.addEventListener('pointermove',e=>{if(e.pointerId===stickId)updateStick
 for(const event of ['pointerup','pointercancel','lostpointercapture'])joystick.addEventListener(event,e=>{if(e.pointerId===stickId)releaseStick()});
 function summonPanel(mode){
   panelStyle(mode||boardMode);
-  const aspect=canvas.clientWidth/Math.max(1,canvas.clientHeight);
+  const aspect=canvas.clientWidth/Math.max(1,canvas.clientHeight),f=flatHalfHeight(canvas.clientWidth,canvas.clientHeight);
   const radial=!!radialKey(mode||boardMode);
   const diameter=Math.min(404,Math.max(263,canvas.clientHeight*.43),canvas.clientHeight*.72,canvas.clientWidth*.83);
-  const distance=radial?(session?2.32:panel.h*canvas.clientHeight*516/648/(2*Math.tan(Math.PI/6)*Math.max(1,diameter))):session?2.8:Math.max(3.45,panel.w/(2*Math.tan(Math.PI/6)*aspect*.87),(panel.h+.45)/(2*Math.tan(Math.PI/6)*.66));
+  const distance=radial?(session?2.32:panel.h*canvas.clientHeight*516/648/(2*f*Math.max(1,diameter))):session?2.8:Math.max(3.45,panel.w/(2*f*aspect*.87),(panel.h+.45)/(2*f*.66));
   const head=session&&headPose?headPose.position:[player.x,1.68+(player.y||0),player.z];
   const heading=session&&headPose?headPose.heading:player.yaw;
   Object.assign(panel,summonPose(head,heading,distance));if(!session&&!radial)panel.y+=.13;runtime.setPanel(panel);
@@ -985,7 +995,7 @@ function endGrab(cancel=false){if(!grab)return;const g=grab;grab=null;if(cancel)
 window.addEventListener('keydown',e=>{
   let k=e.key.toLowerCase();if(e.target.closest?.('#launch,#html-lab,#online-picker')||e.target.closest?.('#retro-picker,#radio-view')&&e.key!=='Escape')return;heldKeys.add(k);
   if(gameInput.returnGate&&!gameInput.owner){e.preventDefault();return}
-  if(gameInput.owner){if(k==='escape'||k==='q'){e.preventDefault();gameInput.release();return}e.preventDefault();if(Object.hasOwn(KEY_PAD,k))gameKeys.add(k);return}
+  if(gameInput.owner){if(k==='escape'||k==='q'){e.preventDefault();hidePanel();return}e.preventDefault();if(Object.hasOwn(KEY_PAD,k))gameKeys.add(k);return}
   if(boardMode==='editor'&&editor&&!editorBusy){if((e.ctrlKey||e.metaKey)&&k==='v')return;if(e.key.length===1&&!e.ctrlKey&&!e.metaKey&&!e.altKey){e.preventDefault();editorInput(e.key);return}if(k==='backspace'){e.preventDefault();clickBoard('editor:back');return}if(k==='escape'){cancelEditor();return}if(k==='enter'&&['worldSource','writeText','activityField'].includes(editor.kind)){e.preventDefault();editorInput('\n');return}}
   if(e.ctrlKey||e.metaKey||e.altKey)return;
   if(panel.visible&&boardMode==='address'&&addressKeys&&!e.target.closest?.('button,a')){
@@ -1019,10 +1029,10 @@ window.addEventListener('keydown',e=>{
 });window.addEventListener('keyup',e=>{keys.delete(e.key.toLowerCase());gameKeys.delete(e.key.toLowerCase());heldKeys.delete(e.key.toLowerCase())});
 window.addEventListener('blur',()=>{gameInput.release();keys.clear();heldKeys.clear();releaseStick();endGrab(true)});
 for(const [name,index] of Object.entries({up:4,down:5,left:6,right:7,b:0,a:8,y:1,x:9,start:3,select:2,l:10,r:11})){
- const el=$('retro-'+name);el.addEventListener('pointerdown',e=>{if(!gameInput.owner)return;e.preventDefault();el.setPointerCapture?.(e.pointerId);touchMask|=1<<index});
- for(const event of ['pointerup','pointercancel','lostpointercapture'])el.addEventListener(event,e=>{touchMask&=~(1<<index)})
+ const el=$('retro-'+name);el.addEventListener('pointerdown',e=>{if(!gameInput.owner)return;e.preventDefault();el.setPointerCapture?.(e.pointerId);touchMask|=1<<index;el.classList.add('retro-pressed')});
+ for(const event of ['pointerup','pointercancel','lostpointercapture'])el.addEventListener(event,e=>{touchMask&=~(1<<index);el.classList.remove('retro-pressed')})
 }
-$('retro-release').addEventListener('click',()=>gameInput.release());
+$('retro-release').addEventListener('click',()=>hidePanel());
 $('phone-video-toggle').addEventListener('click',()=>media.toggle());
 $('video-file').addEventListener('change',e=>{const file=e.target.files?.[0];if(file){activities.open('md.retro');void modules.action('md.retro','rom',file).catch(err=>creatorMessage(err.message))}e.target.value=''});
 $('activities-button').addEventListener('click',()=>{canvas.focus?.({preventScroll:true});if(panel.visible&&wheel)hidePanel();else activities.launcher()});
@@ -1070,8 +1080,21 @@ canvas.addEventListener('wheel',e=>{
 },{passive:false});
 for(const event of ['pointercancel','lostpointercapture'])canvas.addEventListener(event,e=>{if(drag?.id===e.pointerId){endGrab(true);drag=null;mouseRay=null}});
 canvas.addEventListener('pointerleave',()=>{mouseRay=null});
-window.addEventListener('resize',()=>{if(focusPanel&&!session)summonPanel()});
-function desktopRay(x,y){const m=camera(player.x,1.68+(player.y||0),player.z,player.yaw,player.pitch),f=Math.tan(Math.PI/6),a=canvas.clientWidth/canvas.clientHeight;const xx=(x/canvas.clientWidth*2-1)*f*a,yy=(1-y/canvas.clientHeight*2)*f;return{o:pos(m),d:norm([m[0]*xx+m[4]*yy-m[8],m[1]*xx+m[5]*yy-m[9],m[2]*xx+m[6]*yy-m[10]])}}
+let pendingGameResize=false;
+function refreshCapturedGame(){
+ if(gameInput.owner==='md.retro'&&!session){
+  if(pendingGameResize)return;pendingGameResize=true;
+  requestAnimationFrame(()=>{pendingGameResize=false;if(gameInput.owner!=='md.retro'||session)return;
+   // One recomposed still after rotation/fullscreen, not continuous renders.
+   freezeWorldBackdrop();modules.get('md.retro')?.module?.resizeGame?.();
+  });return true
+ }
+ return false
+}
+window.addEventListener('resize',()=>{if(!refreshCapturedGame()&&focusPanel&&!session)summonPanel()});
+// A docked radio may change the usable picture area without resizing the window.
+if(typeof ResizeObserver==='function')new ResizeObserver(()=>refreshCapturedGame()).observe(canvas);
+function desktopRay(x,y){const m=camera(player.x,1.68+(player.y||0),player.z,player.yaw,player.pitch),f=flatHalfHeight(canvas.clientWidth,canvas.clientHeight),a=canvas.clientWidth/canvas.clientHeight;const xx=(x/canvas.clientWidth*2-1)*f*a,yy=(1-y/canvas.clientHeight*2)*f;return{o:pos(m),d:norm([m[0]*xx+m[4]*yy-m[8],m[1]*xx+m[5]*yy-m[9],m[2]*xx+m[6]*yy-m[10]])}}
 let last=0;let entering=false;
 function playerTransform(){return model(player.x,baseHeight+(player.y||0),player.z,1,1,1,player.yaw)}
 function rayFrom(frame,source){try{let p=frame.getPose(source.targetRaySpace,refSpace);if(!p)return null;let a=mm(playerTransform(),p.transform.matrix);return{o:pos(a),d:norm(forward(a)),side:source.handedness}}catch{return null}}
@@ -1166,16 +1189,42 @@ async function enterVR(){
     started.addEventListener('selectstart',e=>{if(gameInput.owner||gameInput.returnGate)return;const ray=rayFrom(e.frame,e.inputSource);if(wheel&&panel.visible){pointers.pressed=e.inputSource.handedness;if(ray)updateHover([ray])}grabSuppress.delete(e.inputSource.handedness);if(ray&&beginGrab(ray,e.inputSource.handedness))grabSuppress.set(e.inputSource.handedness,performance.now()+60000)});
     started.addEventListener('selectend',e=>{pointers.pressed=null;if(gameInput.owner||gameInput.returnGate)return;if(grab&&(grab.side===e.inputSource.handedness||grab.second===e.inputSource.handedness)){const sides=[grab.side,grab.second];endGrab();for(const side of sides)if(side)grabSuppress.set(side,performance.now()+250)}});
     started.addEventListener('select',e=>{if(gameInput.owner||gameInput.returnGate)return;if((grabSuppress.get(e.inputSource.handedness)||0)>performance.now())return;updateHead(e.frame);const ray=rayFrom(e.frame,e.inputSource);if(ray){if(wheel&&panel.visible){pointers.side=ray.side;updateHover([ray])}selectRay(ray)}});
-    started.addEventListener('squeeze',e=>{if(gameInput.owner){if(e.inputSource.handedness==='right')gameInput.release();return}if(gameInput.returnGate)return;if(grab){endGrab(true);return}if(creator.releaseEquipment())return;updateHead(e.frame);const mode=e.inputSource.handedness==='left'?(creator.state.editing?'command':'settings'):'activities';const same=mode==='activities'?!!wheel:['command','create'].includes(mode)?boardMode===mode:mode==='settings'?(boardMode==='settings'||boardMode==='wifi'):['address','page','pageKeys'].includes(boardMode);
+    started.addEventListener('squeeze',e=>{if(gameInput.owner){if(e.inputSource.handedness==='right')hidePanel();return}if(gameInput.returnGate)return;if(grab){endGrab(true);return}if(creator.releaseEquipment())return;updateHead(e.frame);const mode=e.inputSource.handedness==='left'?(creator.state.editing?'command':'settings'):'activities';const same=mode==='activities'?!!wheel:['command','create'].includes(mode)?boardMode===mode:mode==='settings'?(boardMode==='settings'||boardMode==='wifi'):['address','page','pageKeys'].includes(boardMode);
       if(panel.visible&&same)hidePanel();else if(mode==='activities')activities.launcher();else summonPanel(mode)});
     started.addEventListener('visibilitychange',()=>{gameInput.release();turns.reset();endGrab(true);faceState.clear()});
     await runtime.startXR(started,type,refSpace);document.body.classList.add('immersive');last=0;turns.reset();needsXRSummon=true;
   }catch(e){console.warn('WebXR start failed',e);if(started)try{await started.end()}catch{}session=null;document.body.classList.remove('immersive');$('support').textContent='Could not start VR. Try Quest Browser.'}
   finally{entering=false}
 }
-let canXR=false;function toggleFullscreen(){if(document.fullscreenElement){document.exitFullscreen?.().catch(()=>{});return}const p=document.documentElement.requestFullscreen?.();if(p?.catch)p.catch(()=>{$('support').textContent='Touch test · Fullscreen unavailable in this browser'})}
-$('vr').addEventListener('click',()=>canXR?enterVR():toggleFullscreen());
+// A browser tab cannot enter fullscreen without transient user activation.
+ // Try once on the first deliberate mobile interaction, keeping native XR separate.
+let canXR=false,autoFullscreenAttempted=false;
+function requestFlatFullscreen(report=false){
+ const root=document.documentElement;
+ if(document.fullscreenElement||!root.requestFullscreen)return false;
+ try{
+  const p=root.requestFullscreen({navigationUI:'hide'});
+  p?.catch?.(()=>{if(report)$('support').textContent='Fullscreen unavailable in this browser'});
+  return true;
+ }catch{if(report)$('support').textContent='Fullscreen unavailable in this browser';return false}
+}
+function toggleFullscreen(){
+ autoFullscreenAttempted=true;
+ if(document.fullscreenElement){document.exitFullscreen?.().catch(()=>{});return}
+ requestFlatFullscreen(true);
+}
+function startMobileFullscreen(e){
+ if(autoFullscreenAttempted||canXR||session||spatial||!matchMedia('(pointer: coarse)').matches)return;
+ if(e?.isTrusted===false||e?.target?.closest?.('#vr,#retro-picker,#online-picker,#html-lab,#launch,a,input,textarea,select'))return;
+ if(navigator.userActivation?.isActive===false)return;
+ autoFullscreenAttempted=true;requestFlatFullscreen();
+}
+$('vr').addEventListener('click',()=>{if(canXR)enterVR();else toggleFullscreen()});
+document.addEventListener('pointerup',startMobileFullscreen,true);
+document.addEventListener('click',startMobileFullscreen,true);
 document.addEventListener('fullscreenchange',()=>{if(!canXR)$('vr').textContent=document.fullscreenElement?'Exit full screen':'Full screen'});
-(async()=>{let supported=false;try{supported=!!navigator.xr&&await navigator.xr.isSessionSupported('immersive-vr')}catch{}canXR=supported;$('support').textContent='';$('vr').textContent=supported?'Enter VR':'Full screen';$('vr').disabled=!supported&&!document.documentElement.requestFullscreen})()
+(async()=>{let supported=false;try{supported=!!navigator.xr&&await navigator.xr.isSessionSupported('immersive-vr')}catch{}canXR=supported;$('support').textContent='';$('vr').textContent=supported?'Enter VR':document.fullscreenElement?'Exit full screen':'Full screen';$('vr').disabled=!supported&&!document.documentElement.requestFullscreen;
+ if(!supported&&navigator.userActivation?.isActive)startMobileFullscreen();
+})()
 window.addEventListener('pagehide',()=>{gameInput.release();storePose();flushCatalog()});
 window.addEventListener('pageshow',()=>{navigating=false;last=0;releaseStick();keys.clear();if(spatial)pollBrowser()});

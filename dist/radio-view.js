@@ -16,17 +16,27 @@ export function createRadioView(root,action,{playerFactory=createOfficialRadioPl
  open.target='_blank';open.rel='noopener noreferrer';open.hidden=true;
  controls.append(prev,play,pause,next,original,shuffle,open);
  const status=el('p','radio-status');status.setAttribute('role','status');
- root.append(head,track,details,playerHost,controls,status);
+ const dock=el('div','radio-dock-tools'),dockPrev=button('⏮︎','previous'),dockNext=button('⏭︎','next'),dockToggle=el('button','radio-dock-toggle','▶︎'),dockStatus=el('small','radio-dock-status');
+ dockPrev.setAttribute('aria-label','Previous track');dockNext.setAttribute('aria-label','Next track');
+ dockToggle.type='button';let dockPlaying=false;
+ dockToggle.addEventListener('click',()=>action(dockPlaying?'pause':'play'));
+ dockToggle.setAttribute('aria-label','Play');
+ dock.append(dockPrev,dockToggle,dockNext);dock.hidden=true;dockStatus.hidden=true;
+ root.append(head,track,details,playerHost,controls,status,dock,dockStatus);
  const player=playerFactory(playerHost,e=>action('player-event',e));
  let visible=false,key='',cards=new Map(),lastEpoch=-1,lastSeq=-1,wasPlayer=false;
  function hide(){
   if(!visible)return;player.stop();root.hidden=true;root.classList.remove('radio-docked');visible=false;lastEpoch=-1;lastSeq=-1;wasPlayer=false
  }
  function render(s,{docked=false}={}){
-  if(!s||(docked&&(!s.showPlayer||!s.current?.video_id))){hide();return false}
+  if(!s||(docked&&!s.current?.video_id)){hide();return false}
   root.classList.toggle('radio-docked',docked);
   if(!visible){visible=true;root.hidden=false}
   const nowPlayer=!!(s.showPlayer&&s.current?.video_id);
+  dock.hidden=!docked;dockPlaying=!!s.playing;
+  dockToggle.textContent=dockPlaying?'Ⅱ':'▶︎';dockToggle.setAttribute('aria-label',dockPlaying?'Pause':'Play');
+  dockStatus.hidden=!docked||nowPlayer;
+  if(docked&&!nowPlayer)dockStatus.textContent=s.message||'Choose Play';
   title.textContent=nowPlayer?'Now playing':'Radio';
   stations.hidden=!nowPlayer;sound.hidden=nowPlayer;refresh.hidden=nowPlayer;track.hidden=nowPlayer;desc.hidden=nowPlayer;
   if(!docked){

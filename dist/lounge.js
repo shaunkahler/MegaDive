@@ -1,4 +1,5 @@
 // Seating and TV interaction math, independent of Three.js/WebXR/DOM.
+import {flatHalfHeight} from './spatial-controls.js';
 export const DESKTOP_EYE=1.68;
 export const SEAT_REACH=4.5;
 export const TV_REACH=8;
@@ -42,7 +43,7 @@ function projectPoint(point,matrix,width,height){
  const cy=matrix[4]*dx+matrix[5]*dy+matrix[6]*dz;
  const cz=matrix[8]*dx+matrix[9]*dy+matrix[10]*dz;
  if(cz>=-0.04)return null;
- const f=1/Math.tan(Math.PI/6),aspect=width/Math.max(1,height);
+ const f=1/flatHalfHeight(width,height),aspect=width/Math.max(1,height);
  const ndcX=(cx/-cz)*f/aspect,ndcY=(cy/-cz)*f;
  return [(ndcX+1)*0.5*width,(1-ndcY)*0.5*height];
 }

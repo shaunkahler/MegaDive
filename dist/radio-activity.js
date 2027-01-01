@@ -94,7 +94,7 @@ export function createActivity(api){
   shelfMove(delta){const cards=stationCards();if(!cards.length)return;const i=Math.max(0,Math.min(cards.length-1,cards.findIndex(s=>s.id===selected)+delta));choose(cards[i].id);const m=shelfMetrics();const x=i*m.stride;if(x<scroll)scroll=x;else if(x+m.cardW>scroll+m.view)scroll=x+m.cardW-m.view;scroll=clampShelfScroll(scroll,cards.length);update()},
   shelfLaunch(){if(queue?.current())play()},
   radioView:()=>model(),
-  radioDockView:()=>transportActive&&showPlayer?model(true):null,
+  radioDockView:()=>transportActive&&queue?.current()?model(true):null,
   draw({txt,btn,footer,ctx,zone,croppedText}){
    txt('Radio',36,42,30,'#e7f8f6',700);
    btn('module:soundcloud','SoundCloud',36,76,190,48);btn('module:reload','Refresh',234,76,120,48);
