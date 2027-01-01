@@ -176,3 +176,31 @@ test('chunked video upload stores parts and range requests stream without a seco
  assert.equal(await head.text(),'');
  assert.equal((await handleMedia(new Request(path,{headers:{Range:'bytes=20-30'}}),{BUCKET:bucket})).status,416);
 });
+
+test('local covers appear before online refresh and cached launch never waits for the network',async()=>{
+ const store=createMemoryStore(),file=new File(['demo'],'Local.nes');
+ await store.put({id:'game\nlocal.nes',name:file.name,kind:'game',cached:true,size:file.size},file);
+ let resolveList,started=0;
+ const pending=new Promise(r=>{resolveList=r});
+ const game=createActivity({owner:'md.retro',input:new InputRouter(),update(){},mediaStore:store,
+  onlineMedia:{list:()=>pending},isolate(){started++;return {send(){},close(){}}}});
+ await new Promise(r=>setImmediate(r));
+ assert.equal(game.phoneMedia().items[0]?.name,file.name);
+ await game.action('shelf-item:0');
+ assert.equal(started,1);assert.equal(game.phoneMedia().mode,'loading');
+ assert.equal(game.phoneMedia().fetchingId,'game\nlocal.nes');
+ game.action('cancel-launch');assert.equal(game.phoneMedia().mode,'shelf');
+ resolveList([]);game.close();
+});
+
+test('cancelling a slow ROM fetch cannot start an emulator after the shelf is dismissed',async()=>{
+ const file=new File(['demo'],'Cloud.nes');let resolveRead,started=0;
+ const read=new Promise(r=>{resolveRead=r});
+ const game=createActivity({owner:'md.retro',input:new InputRouter(),update(){},mediaStore:createMemoryStore(),
+  onlineMedia:{list:async()=>[{id:'cloud-id',name:file.name,kind:'game',size:file.size}],read:()=>read},
+  isolate(){started++;return {send(){},close(){}}}});
+ await game.action('online-library');
+ const launch=game.action('shelf-item:0');game.action('cancel-launch');
+ resolveRead(file);await launch;
+ assert.equal(started,0);assert.equal(game.phoneMedia().mode,'shelf');game.close();
+});

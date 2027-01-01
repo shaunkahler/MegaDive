@@ -40,7 +40,7 @@ const panel={x:0,y:1.68,z:2.9,w:3.72,h:2.232,yaw:0,visible:true};
 let wheelKey='home',wheelPage=0,wheel=null,wheelKeyboard=false;
 const phoneLayout=()=>!session&&matchMedia('(pointer: coarse)').matches;
 const phoneMedia=createPhoneMedia($('phone-media'),(cmd,value)=>{
- if(cmd==='back'){activities.launcher();return}
+ if(cmd==='back'){hidePanel();return}
  try{Promise.resolve(modules.immediate('md.retro',cmd,value)).catch(e=>creatorMessage(e.message))}catch(e){creatorMessage(e.message)}
 });
 const radioView=createRadioView($('radio-view'),(cmd,value)=>{
@@ -514,7 +514,7 @@ function panelStyle(mode=boardMode){
   let w=3.72;
   if(activeMode==='activities')w=3.35;
   if(activeMode==='activity')w=activities?.active()?.app?.surface?.layout==='board'||activities?.active()?.app?.id==='md.grid'?3.45:2.85;
-  if(activeMode==='activity'&&['md.retro','md.radio'].includes(activities?.active()?.app.id))w=3.85;
+  if(activeMode==='activity'&&['md.retro','md.radio'].includes(activities?.active()?.app.id))w=3.25;
   if(mode==='editor')w=3.72;
   if(radial)w=2.15;
   const dockVisible=false;

@@ -5,7 +5,7 @@ const COLORS=['#275567','#65516e','#553f64','#27685f','#754754','#314e78','#6c57
 function color(id){let n=0;for(const c of id)n=(n*31+c.charCodeAt(0))>>>0;return COLORS[n%COLORS.length]}
 export function createActivity(api){
  let catalog=null,queue=null,selected=ALL_STATIONS,loading=false,closed=false,foreground=false,scroll=0,message='',playing=false,showPlayer=false,transportActive=false,command='stop',sequence=0,trackEpoch=0;
- let loadToken=0;
+ let loadToken=0,more=false;
  function save(){try{(api.storage||globalThis.localStorage)?.setItem(SAVE,JSON.stringify(queue?.snapshot()))}catch{}}
  function update(note){if(note!==undefined)message=note;api.update()}
  const stationCards=()=>{
@@ -25,7 +25,7 @@ export function createActivity(api){
    if(!restored){selected=ALL_STATIONS;queue.select(selected)}
    const cards=stationCards(),index=cards.findIndex(x=>x.id===selected),m=shelfMetrics();
    scroll=clampShelfScroll(index*m.stride,cards.length);
-   update(catalog.stations.length?'Choose a station, then Play. Matches are candidates, not verified recordings.':'Your private station catalog is empty.')
+   update(catalog.stations.length?'':'Your private station catalog is empty.')
   }catch(e){if(!closed&&token===loadToken)update(String(e.message||e))}
   finally{if(!closed&&token===loadToken){loading=false;api.update()}}
  }
@@ -33,7 +33,7 @@ export function createActivity(api){
  function choose(id,mode='shuffle'){
   if(!queue)return;
   stopPlayer();selected=id;const t=queue.select(id,mode);save();
-  update(t?'Ready. Choose Play.':'No source matches yet for this station.')
+  update(t?'':'No source matches yet for this station.')
  }
  function play(){
   const t=queue?.current();if(!t){update('No source matches yet for this station.');return}
@@ -69,12 +69,13 @@ export function createActivity(api){
  function model(docked=false){const stations=docked?[]:stationCards();return {loading,stations,selectedId:selected,station:stations.find(s=>s.id===selected),current:queue?.current()||null,mode:queue?.mode||'shuffle',showPlayer,transportActive,command,sequence,trackEpoch,message,playing}}
  return {
   focus(){foreground=true;if(!catalog)void load()},
-  park(){foreground=false;save()},
+  park(){foreground=false;more=false;save()},
   phase(){return showPlayer&&playing?'background':'suspended'},
   transport(){return transportActive&&queue?.current()?{playing,active:true}:null},
   backgroundAction(cmd,value){if(!transportActive||!['play','pause','next','previous','stop','player-event'].includes(cmd))return false;return this.action(cmd,value)},
   close(){closed=true;loadToken++;foreground=false;stopPlayer();save()},
   action(cmd,value){
+   if(cmd==='radio-more'){more=!more;return update()}
    if(cmd==='reload'){stopPlayer();catalog=null;return load()}
    if(cmd==='soundcloud'){stopPlayer();return api.openSoundCloud?.()}
    if(cmd==='player-event')return playerEvent(value);
@@ -97,9 +98,9 @@ export function createActivity(api){
   radioDockView:()=>transportActive&&queue?.current()?model(true):null,
   draw({txt,btn,footer,ctx,zone,croppedText}){
    txt('Radio',36,42,30,'#e7f8f6',700);
-   btn('module:soundcloud','SoundCloud',36,76,190,48);btn('module:reload','Refresh',234,76,120,48);
+   btn('module:radio-more',more?'−':'⋯',908,12,72,56);
    const cards=stationCards(),range=visibleShelfRange(scroll,cards.length),y=138;
-   if(!cards.length){txt(loading?'Loading stations…':'No stations yet',540,300,30,'#fff',650,'center');footer(message);return}
+   if(!cards.length){txt(loading?'Loading stations…':message||'No stations yet',540,240,25,'#fff',650,'center');if(more&&!loading){btn('module:reload','Refresh',36,310,180,54);btn('module:soundcloud','SoundCloud',232,310,204,54)}return}
    ctx.save();ctx.beginPath();ctx.rect(range.left,128,range.view,range.cardH+32);ctx.clip();
    for(let i=range.start;i<range.end;i++){
     const s=cards[i],x=range.left+i*range.stride-scroll;
@@ -117,9 +118,15 @@ export function createActivity(api){
    const t=queue?.current(),s=stationCards().find(s=>s.id===selected);
    croppedText(s?.name||'Radio',36,413,1010,24,'#e7f8f6',700);
    croppedText(t?t.artist+' · '+t.title:'No linked track in this station',36,453,1010,22,'#b6d2d0',600);
-   btn('module:previous','Previous',36,489,172,65);if(t)btn('module:play',api.immersive?.()?'Open YouTube':'Play',222,489,270,65,true);btn('module:next','Next',506,489,150,65);
-   if(selected!==ALL_STATIONS)btn('module:'+(queue?.mode==='original'?'shuffle':'original'),queue?.mode==='original'?'Shuffle':'Original order',670,489,190,65);
-   footer(message)
+   if(t){
+    btn('module:previous','⏮',36,480,88,56);btn('module:play',api.immersive?.()?'Open YouTube':'Play',140,480,204,56,true);btn('module:next','⏭',360,480,88,56);
+    if(!isAutoPlayVerified(t))croppedText('Unverified · manual play',470,508,570,19,'#e7f8f6',600);
+   }
+   if(more){
+    if(selected!==ALL_STATIONS)btn('module:'+(queue?.mode==='original'?'shuffle':'original'),queue?.mode==='original'?'Shuffle':'Original order',36,553,208,51);
+    btn('module:soundcloud','SoundCloud',260,553,204,51);btn('module:reload','Refresh',480,553,154,51);
+   }
+   if(message)footer(message)
   }
  }
 }

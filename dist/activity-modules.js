@@ -38,8 +38,8 @@ export class ActivityModules {
  radioCommand(command,value){const e=this.get('md.radio');if(!e?.module)return false;if(e.foreground)return e.module.action(command,value);return e.module.backgroundAction?.(command,value)??false}
  phase(id){return this.get(id)?.module?.phase?.()}
  draw(id,p){const e=this.get(id);if(e?.module)e.module.draw(p);else{
-  p.txt(e?.error?'Module unavailable':'Loading activity…',540,280,30,'#e7f8f6',650,'center');
-  p.footer(e?.error||'The module is loaded only when opened.');
+  p.txt(e?.error?'Module unavailable':'Opening…',540,280,25,'#e7f8f6',650,'center');
+  if(e?.error)p.footer(e.error);
  }}
  shelfActive(id){return !!this.get(id)?.module?.shelfActive?.()}
  shelfScroll(id,dx){this.get(id)?.module?.shelfScroll?.(dx)}

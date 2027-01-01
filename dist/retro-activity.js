@@ -23,7 +23,7 @@ export async function gameStore(op,key,file){
  }finally{db.close()}
 }
 export function createActivity(api){
- let runtime=null,bitmap=null,file=null,core='',ready=false,playing=false,direct=false,status='Select a cover to play.',timer=null,disposed=false,configuring=false,selectedControl='';
+ let runtime=null,bitmap=null,file=null,core='',ready=false,playing=false,direct=false,status='',timer=null,disposed=false,configuring=false,selectedControl='',gameOptions=false;
  const padName=id=>id===-1?'Off':Object.keys(PAD).find(k=>PAD[k]===id)||'Off';
  const setBinding=(key,id)=>{const current=api.controls.get();api.controls.set({...current,[key]:id});selectedControl='';update('Controller mapping saved.')};
  function drawControls({txt,btn,sub,footer}){
@@ -45,27 +45,31 @@ export function createActivity(api){
  let picker=null;
  const store=api.mediaStore||browserStore();
  const legacy=api.gameStore||(!api.deviceFiles&&typeof indexedDB!=='undefined'?gameStore:null);
- const shelf=createShelfState();
- let onlineReady=false,androidItems=[],launching=false;
+ const shelf=createShelfState(),coverLoads=new Set();
+ let onlineReady=false,onlineItems=[],androidItems=[],launching=false,refreshToken=0,launchToken=0,gameItemId='';
  async function refreshShelf(){
-  shelf.busy=true;shelf.error='';api.update();
+  const token=++refreshToken;shelf.busy=true;api.update();
   try{
    await migrateLegacyGames(store,legacy);
    const local=await store.list();
-   let online=[];
-   if(api.onlineMedia){
-    try{online=await api.onlineMedia.list();onlineReady=true}
-    catch{onlineReady=false}
-   }else if(api.onlineGames){
-    try{online=(await api.onlineGames.list()).map(item=>({...item,kind:'game'}));onlineReady=true}
-    catch{onlineReady=false}
-   }
-   if(api.deviceFiles)androidItems=await scanAndroid();
-   setShelfItems(shelf,local,online,androidItems);
-   shelf.busy=false;shelf.message=shelfItems(shelf).length?'':shelf.filter==='video'?'Add a video.':shelf.filter==='game'?'Add a game.':'Add a game or video.';
-   api.update();
-   void loadCovers();
-  }catch(e){shelf.busy=false;shelf.error=e.message||'Could not load the library.';api.update()}
+   if(disposed||token!==refreshToken)return;
+   setShelfItems(shelf,local,onlineItems,androidItems);api.update();void loadCovers();
+   // Never make a cached game wait for the online catalog or native folder scan.
+   const [online,android]=await Promise.all([
+    (async()=>{try{
+      if(api.onlineMedia)return await api.onlineMedia.list();
+      if(api.onlineGames)return (await api.onlineGames.list()).map(item=>({...item,kind:'game'}));
+      return [];
+     }catch{return null}})(),
+    api.deviceFiles?scanAndroid():Promise.resolve(androidItems)
+   ]);
+   if(disposed||token!==refreshToken)return;
+   onlineReady=online!==null;if(online!==null)onlineItems=online;
+   const latestLocal=await store.list();
+   if(disposed||token!==refreshToken)return;
+   androidItems=android;setShelfItems(shelf,latestLocal,onlineItems,androidItems);
+   shelf.busy=false;api.update();void loadCovers();
+  }catch(e){if(disposed||token!==refreshToken)return;shelf.busy=false;shelf.error=e.message||'Could not load the library.';api.update()}
  }
  async function scanAndroid(){
   const found=[];
@@ -83,7 +87,8 @@ export function createActivity(api){
  async function loadCovers(){
   if(typeof createImageBitmap!=='function')return;
   for(const item of shelf.items){
-   if(shelf.covers.has(item.id)||disposed)continue;
+   if(shelf.covers.has(item.id)||coverLoads.has(item.id)||disposed)continue;
+   coverLoads.add(item.id);
    try{
     const custom=await store.cover(item.id);
     if(custom){shelf.covers.set(item.id,await createImageBitmap(custom));api.update();continue}
@@ -95,6 +100,7 @@ export function createActivity(api){
     shelf.covers.set(item.id,await createImageBitmap(blob));
     api.update();
    }catch{/* Fallback tiles stay visible when artwork is missing. */}
+   finally{coverLoads.delete(item.id)}
   }
  }
  async function remember(file,extra={}){
@@ -124,25 +130,24 @@ export function createActivity(api){
   throw Error('This item is no longer available.');
  }
  async function launchIndex(index){
-  const item=shelfItems(shelf)[index];if(!item||launching)return;
-  launching=true;shelf.selected=index;shelf.fetchingId=item.id;shelf.progress=item.cached?1:0.08;shelf.error='';shelf.message=item.cached?'Opening…':'Fetching…';api.update();
+  const item=shelfItems(shelf)[index];if(!item||launching||(runtime&&!ready))return;
+  const token=++launchToken;launching=true;shelf.more=false;shelf.selected=index;shelf.fetchingId=item.id;shelf.progress=item.cached?null:0;shelf.error='';shelf.message=item.cached?'Opening…':'Fetching…';api.update();
   try{
-   const file=await resolveItem(item,p=>{shelf.progress=p;api.update()});
+   const file=await resolveItem(item,p=>{if(token===launchToken){shelf.progress=p;api.update()}});
+   if(disposed||token!==launchToken)return;
    shelf.fetchingId='';shelf.progress=null;shelf.message='';
-   await refreshShelf();
+   void refreshShelf();
    if(file?.stream===true){
     if(!api.playVideoURL)throw Error('Video playback is unavailable.');
     api.playVideoURL(file.url);api.hidePanel?.();
    }else if(item.kind==='video'||mediaKind(file.name)==='video'){
     if(!api.playVideo)throw Error('Video playback is unavailable.');
     api.playVideo(file);api.hidePanel?.();
-   }else load(file);
+   }else {load(file);gameItemId=item.id;shelf.fetchingId=item.id;shelf.progress=null}
   }catch(e){
-   const message=e.message||'Could not open this item.';
-   shelf.fetchingId='';shelf.progress=null;
-   await refreshShelf();
-   shelf.error=message;
-  }finally{launching=false;api.update()}
+   if(disposed||token!==launchToken)return;
+   shelf.fetchingId='';shelf.progress=null;shelf.message='';shelf.error=e.message||'Could not open this item.';
+  }finally{if(token===launchToken){launching=false;api.update()}}
  }
  async function uploadSaved(saved){
   if(onlineReady&&api.onlineMedia?.upload){
@@ -283,7 +288,7 @@ export function createActivity(api){
   runtime?.send('mode',{playing:next,direct});
  }
  function release(){if(!api.input.release(api.owner))setPlaying(false)}
- function destroy(){stopTimer();release();runtime?.close();runtime=null;bitmap?.close?.();bitmap=null;file=null;ready=false;core=''}
+ function destroy(){gameOptions=false;stopTimer();release();runtime?.close();runtime=null;bitmap?.close?.();bitmap=null;file=null;ready=false;core='';gameItemId='';shelf.fetchingId='';shelf.progress=null}
  function update(text){status=text;api.update()}
  function load(rom){
   const type=validateROM(rom);destroy();file=rom;core=type;update('Loading '+rom.name+'…');let local;
@@ -291,17 +296,17 @@ export function createActivity(api){
    if(runtime!==local||disposed)return;
    if(m.type==='hello'){local.send('init',{file:rom,core});update('Starting '+core+' emulator…');return}
    if(m.type==='stage'&&!ready){update(String(m.message).slice(0,100));return}
-   if(m.type==='ready'){ready=true;stopTimer();local.send('mode',{playing:false});update('Ready. Capture controls to play.');return}
+   if(m.type==='ready'){ready=true;stopTimer();shelf.fetchingId='';shelf.progress=null;local.send('mode',{playing:false});update('');return}
    if(m.type==='frame'){
     local.send('frameAck');
     const image=m.image;if(!image||typeof image.close!=='function'||image.width>640||image.height>480||image.width<1||image.height<1){image?.close?.();return}
     if(direct){image.close();return}
     bitmap?.close?.();bitmap=image;api.update();return
    }
-   if(m.type==='error'){stopTimer();release();ready=false;runtime=null;local.close();bitmap?.close?.();bitmap=null;update('Emulator: '+String(m.message||'Unable to start').slice(0,160));void refreshShelf().then(()=>{shelf.error=status;api.update()});return}
+   if(m.type==='error'){destroy();shelf.error='Emulator: '+String(m.message||'Unable to start').slice(0,160);shelf.message='';api.update();return}
    if(m.type==='state'&&m.bytes instanceof ArrayBuffer&&m.bytes.byteLength<=ROM_LIMIT){api.download(new Blob([m.bytes]),(rom.name||'game')+'.state');update('Save state exported.')}
   });
-  runtime=local;api.update();timer=setTimeout(()=>{if(runtime===local&&!ready){destroy();update('Core did not start. Check your connection and ROM, then retry.');void refreshShelf().then(()=>{shelf.error=status;api.update()})}},90000);
+  runtime=local;api.update();timer=setTimeout(()=>{if(runtime===local&&!ready){destroy();shelf.error='Core did not start. Check your connection and ROM, then retry.';shelf.message='';api.update()}},90000);
  }
  function capture(){
   if(!ready)throw Error('Load a ROM first');
@@ -315,8 +320,8 @@ export function createActivity(api){
    const mode=playing?'playing':ready?'ready':runtime||bitmap?'loading':'shelf';
    const items=shelfItems(shelf);
    return {mode,direct,filter:shelf.filter,items,covers:shelf.covers,frame:bitmap,name:file?.name,
-    selectedId:items[shelf.selected]?.id,fetchingId:shelf.fetchingId,progress:shelf.progress,
-    message:mode!=='shelf'?status:shelf.error||shelf.message||(shelf.busy?'Loading library…':items.length?'':'Add a '+(shelf.filter==='video'?'video':'game')+'.')};
+    selectedId:items[shelf.selected]?.id,fetchingId:shelf.fetchingId||(mode==='loading'?gameItemId:''),progress:mode==='loading'?null:shelf.progress,
+    message:mode!=='shelf'?status:shelf.error||shelf.message||(shelf.busy&&!items.length?'Loading library…':!items.length?'Add '+(shelf.filter==='video'?'a video':'a game'):'')};
   },
   shelfActive(){return !picker&&!configuring&&!ready&&!bitmap},
   shelfScroll(dx){nudgeShelf(shelf,dx);api.update()},
@@ -337,13 +342,15 @@ export function createActivity(api){
    }
    if(cmd==='choose'&&api.deviceFiles)return openPicker(false);
    if(cmd==='shelf-filter'){setShelfFilter(shelf,value);api.update();return}
+   if(cmd==='shelf-more'){shelf.more=!shelf.more;api.update();return}
+   if(cmd==='cancel-launch'){launchToken++;launching=false;destroy();shelf.message='';shelf.error='';api.update();return}
    if(cmd==='shelf-add'||cmd==='choose'||cmd==='upload-online')return openAdd(false);
    if(cmd==='shelf-cover')return openAdd(true);
    if(cmd==='shelf-left'){nudgeShelf(shelf,-220);api.update();return}
    if(cmd==='shelf-right'){nudgeShelf(shelf,220);api.update();return}
    if(cmd==='shelf-id')return launchIndex(shelfItems(shelf).findIndex(item=>item.id===value));
    if(cmd.startsWith('shelf-item:'))return launchIndex(Number(cmd.slice(11)));
-   if(cmd==='online-library'||cmd==='library'||cmd==='refresh-online')return refreshShelf();
+   if(cmd==='online-library'||cmd==='library'||cmd==='refresh-online'){shelf.error='';return refreshShelf()}
    if(cmd.startsWith('online-entry:')||cmd.startsWith('saved:'))return launchIndex(Number(cmd.split(':')[1]));
    if(cmd==='controls'){if(!api.controls)return;release();configuring=true;selectedControl='';api.update();return}
    if(cmd==='controls-done'){configuring=false;selectedControl='';api.update();return}
@@ -357,15 +364,16 @@ export function createActivity(api){
     load(incoming);
     return remember(incoming).then(()=>refreshShelf()).catch(e=>{shelf.error=e.message;api.update()});
    }
-   if(cmd==='capture')return playing?release():capture();
-   if(cmd==='stop'){destroy();update('Game closed.');void refreshShelf();return}
+   if(cmd==='game-options'){gameOptions=!gameOptions;api.update();return}
+   if(cmd==='capture'){gameOptions=false;return playing?release():capture()}
+   if(cmd==='stop'){launchToken++;launching=false;destroy();shelf.message='';shelf.error='';api.update();void refreshShelf();return}
    if(cmd==='save'){if(ready)runtime.send('save');return}
    if(cmd==='restore'){if(!ready)throw Error('Load the matching ROM first');return openPicker(true)}
    if(cmd==='state')return restore(value);
    if(cmd==='keep'&&file)return remember(file).then(()=>refreshShelf());
   },
-  park(){cancelPick();release();configuring=false;selectedControl='';shelf.fetchingId='';shelf.progress=null},
-  close(){cancelPick();disposed=true;destroy()},
+  park(){cancelPick();release();configuring=false;selectedControl='';shelf.more=false;launchToken++;launching=false;shelf.message='';if(!runtime||ready){shelf.fetchingId='';shelf.progress=null}},
+  close(){cancelPick();disposed=true;launchToken++;destroy()},
   phase(){return playing?'foreground':ready?'suspended':undefined},
   drawGame(ctx){
     if(!bitmap){
@@ -384,13 +392,15 @@ export function createActivity(api){
     else txt('Waiting for game frame…',390,310,27,'#b6d2d0',600,'center');
     croppedText(file?.name||'Game',776,113,270,22,'#e7f8f6',650);
     btn('module:capture',playing?'Release':'Play game',775,148,278,66,true);
-    btn('module:save','Save state',775,229,278,60);
-    btn('module:restore','Load state',775,304,278,60);
-    btn('module:stop','Close game',775,379,278,60);
-    btn('module:controls','Controller setup',775,448,278,56);
-    sub('Grip right / Esc',776,528,19);
-    footer(status);
-   }else drawShelf(shelf,{txt,btn,footer,ctx:ctx||{save(){},restore(){},beginPath(){},rect(){},clip(){},fill(){},stroke(){},fillRect(){},drawImage(){},roundRect(){return this}},zone:zone||(()=>{}),croppedText:croppedText||txt});
+    btn('module:game-options',gameOptions?'Less':'⋯',775,229,278,52);
+    if(gameOptions){
+     btn('module:save','Save state',775,292,278,52);
+     btn('module:restore','Load state',775,350,278,52);
+     btn('module:stop','Close game',775,408,278,52);
+     btn('module:controls','Controller',775,466,278,52);
+    }
+    if(status)footer(status);
+   }else drawShelf(runtime&&!ready?{...shelf,loading:true,message:status,fetchingId:gameItemId||shelf.fetchingId}:shelf,{txt,btn,footer,ctx:ctx||{save(){},restore(){},beginPath(){},rect(){},clip(){},fill(){},stroke(){},fillRect(){},drawImage(){},roundRect(){return this}},zone:zone||(()=>{}),croppedText:croppedText||txt});
   }
  }
 }

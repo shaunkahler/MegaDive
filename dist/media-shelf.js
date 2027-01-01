@@ -1,7 +1,7 @@
 import {clampShelfScroll,coverProxyPath,fallbackLabel,hitShelfCard,mergeLibrary,scrollShelf,shelfMetrics,visibleShelfRange} from './media-catalog.js';
 
 export function createShelfState(){
- return {items:[],filter:'',scroll:0,selected:0,busy:false,message:'',error:'',progress:null,fetchingId:'',covers:new Map()};
+ return {items:[],filter:'',scroll:0,selected:0,busy:false,message:'',error:'',progress:null,fetchingId:'',more:false,covers:new Map()};
 }
 
 export function shelfItems(state){
@@ -10,15 +10,17 @@ export function shelfItems(state){
 
 export function setShelfFilter(state,filter){
  state.filter=filter==='game'||filter==='video'?filter:'';
- state.scroll=0;state.selected=0;
+ state.scroll=0;state.selected=0;state.more=false;
  return shelfItems(state);
 }
 
 export function setShelfItems(state,localItems,onlineItems,androidItems){
+ const selectedId=shelfItems(state)[state.selected]?.id;
  state.items=mergeLibrary(localItems,onlineItems,androidItems);
  const view=shelfItems(state);
  state.scroll=clampShelfScroll(state.scroll,view.length);
- state.selected=Math.min(state.selected,Math.max(0,view.length-1));
+ const retained=view.findIndex(item=>item.id===selectedId);
+ state.selected=retained>=0?retained:Math.min(state.selected,Math.max(0,view.length-1));
  return view;
 }
 
@@ -41,12 +43,21 @@ export function drawShelf(state,paint){
  const {txt,btn,footer,ctx,zone,croppedText}=paint;
  const view=shelfItems(state);
  txt(state.filter==='game'?'Games':state.filter==='video'?'Watch':'Library',36,42,30,'#e7f8f6',700);
- btn('module:shelf-add','Add',state.filter==='video'?820:700,74,110,48,true);
- btn('module:shelf-cover','Art',state.filter==='video'?940:820,74,100,48);
- if(state.filter!=='video')btn('module:controls','Pad',930,74,114,48);
- if(!view.length&&!state.busy){
-  txt(state.filter==='video'?'Add a video':state.filter==='game'?'Add a game':'Add a game or video',540,300,30,'#fff',650,'center');
-  footer(state.error||(state.filter==='video'?'Videos play on the selected screen.':state.filter==='game'?'Games open from this shelf.':'Games and videos share this shelf.'));
+ const pending=!!state.fetchingId||!!state.loading;
+ if(!pending){
+  if(view.length||state.busy||state.error)btn('module:shelf-add','＋',822,12,72,56);
+  btn('module:shelf-more',state.more?'−':'⋯',908,12,72,56);
+ }
+ if(state.more&&!pending){
+  if(view.length)btn('module:shelf-cover','Cover art',36,405,204,54);
+  if(state.filter!=='video')btn('module:controls','Controller',250,405,214,54);
+  btn('module:refresh-online','Refresh',474,405,170,54);
+ }
+ const note=state.error||state.message||(state.busy&&!view.length?'Loading library…':'');
+ if(!view.length){
+  if(!pending&&!state.busy&&!state.error)btn('module:shelf-add',state.filter==='video'?'Add a video':state.filter==='game'?'Add a game':'Add media',388,216,304,64,true);
+  if(note)croppedText(note,36,state.more&&!pending?485:390,pending?780:1008,23,'#e7f8f6',600);
+  if(pending)btn('module:cancel-launch','Cancel',865,368,175,54);
   return;
  }
  const range=visibleShelfRange(state.scroll,view.length);
@@ -54,8 +65,8 @@ export function drawShelf(state,paint){
  for(let i=range.start;i<range.end;i++){
   const item=view[i],x=range.left+i*range.stride-state.scroll,y=136;
   const selected=i===state.selected,cover=state.covers.get(item.id);
-  ctx.fillStyle=selected?'#1d4b57':'#10263a';
-  ctx.strokeStyle=selected?'#a9efe0':'#4f667a';
+  ctx.fillStyle=selected?'#142d3bc2':'#10263a66';
+  ctx.strokeStyle=selected?'#a9efe0':'#d6f0f43b';
   ctx.lineWidth=selected?4:2;
   ctx.beginPath();ctx.roundRect(x,y,range.cardW,range.cardH,16);ctx.fill();ctx.stroke();
   if(cover){
@@ -74,15 +85,16 @@ export function drawShelf(state,paint){
   }
   if(state.fetchingId===item.id){
    ctx.fillStyle='#071927cc';ctx.fillRect(x+8,y+150,range.cardW-16,18);
-   ctx.fillStyle='#84efdb';ctx.fillRect(x+8,y+150,(range.cardW-16)*Math.max(0.08,state.progress||0),18);
+   ctx.fillStyle='#84efdb';ctx.fillRect(x+8,y+150,(range.cardW-16)*(state.progress==null ? .25 : Math.max(.04,Math.min(1,state.progress))),6);
   }
   const hitX=Math.max(range.left,x),hitEnd=Math.min(range.left+range.view,x+range.cardW);
-  if(hitEnd>hitX)zone('module:shelf-item:'+i,hitX,y,hitEnd-hitX,range.cardH);
+  if(hitEnd>hitX&&!pending)zone('module:shelf-item:'+i,hitX,y,hitEnd-hitX,range.cardH);
  }
  ctx.restore();
  if(state.scroll>0)btn('module:shelf-left','‹',8,210,28,48);
  if(state.scroll<Math.max(0,view.length*range.stride-range.gap-range.view))btn('module:shelf-right','›',1044,210,28,48);
- footer(state.error||state.message||(state.busy?'Loading library…':'Select a cover to play.'));
+ if(note)croppedText(note,36,state.more&&!pending?485:410,pending?780:1008,23,'#e7f8f6',600);
+ if(pending)btn('module:cancel-launch','Cancel',865,388,175,54);
 }
 
 export function shelfHit(state,x,y){return hitShelfCard(x,y,state.scroll,shelfItems(state).length)}

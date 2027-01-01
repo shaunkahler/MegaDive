@@ -6,15 +6,20 @@ export function createRadioView(root,action,{playerFactory=createOfficialRadioPl
  const el=(tag,cls,text)=>{const n=doc.createElement(tag);if(cls)n.className=cls;if(text)n.textContent=text;return n};
  const button=(label,cmd,value,cls='')=>{const b=el('button',cls,label);b.type='button';b.addEventListener('click',()=>action(cmd,value));return b};
  const head=el('header','radio-head'),title=el('h2','','Radio'),tools=el('div','radio-tools');
- const stations=button('Stations','stations'),sound=button('SoundCloud','soundcloud'),refresh=button('Refresh','reload'),back=button('Return to world','back');
- tools.append(stations,sound,refresh,back);head.append(title,tools);
+ const stations=button('Stations','stations'),sound=button('SoundCloud','soundcloud'),refresh=button('Refresh','reload'),back=button('×','back');
+ const more=el('button','radio-more','⋯');more.type='button';more.setAttribute('aria-label','More radio options');more.setAttribute('aria-expanded','false');
+ back.setAttribute('aria-label','Return to world');
+ let expanded=false;const options=el('div','radio-options');options.hidden=true;
+ more.addEventListener('click',()=>{expanded=!expanded;options.hidden=!expanded;more.setAttribute('aria-expanded',String(expanded))});
+ tools.append(stations,more,back);head.append(title,tools);
  const track=el('div','radio-covers'),details=el('div','radio-details'),stationName=el('h3'),desc=el('p','radio-desc'),currentTitle=el('strong','radio-current'),candidate=el('small','radio-candidate');
- details.append(stationName,desc,currentTitle,candidate);
+ details.append(stationName,currentTitle,candidate);
  const playerHost=el('div','radio-player');playerHost.hidden=true;
- const controls=el('div','radio-controls'),prev=button('Previous','previous'),play=button('Play','play',undefined,'radio-accent'),pause=button('Pause','pause',undefined,'radio-accent'),next=button('Skip','next'),
+ const controls=el('div','radio-controls'),prev=button('⏮','previous'),play=button('Play','play',undefined,'radio-accent'),pause=button('Pause','pause',undefined,'radio-accent'),next=button('⏭','next'),
  original=button('Original order','original'),shuffle=button('Shuffle','shuffle'),open=el('a','radio-official','Open on YouTube');
  open.target='_blank';open.rel='noopener noreferrer';open.hidden=true;
- controls.append(prev,play,pause,next,original,shuffle,open);
+ prev.setAttribute('aria-label','Previous track');next.setAttribute('aria-label','Next track');
+ controls.append(prev,play,pause,next);options.append(desc,original,shuffle,open,sound,refresh);
  const status=el('p','radio-status');status.setAttribute('role','status');
  const dock=el('div','radio-dock-tools'),dockPrev=button('⏮︎','previous'),dockNext=button('⏭︎','next'),dockToggle=el('button','radio-dock-toggle','▶︎'),dockStatus=el('small','radio-dock-status');
  dockPrev.setAttribute('aria-label','Previous track');dockNext.setAttribute('aria-label','Next track');
@@ -22,23 +27,25 @@ export function createRadioView(root,action,{playerFactory=createOfficialRadioPl
  dockToggle.addEventListener('click',()=>action(dockPlaying?'pause':'play'));
  dockToggle.setAttribute('aria-label','Play');
  dock.append(dockPrev,dockToggle,dockNext);dock.hidden=true;dockStatus.hidden=true;
- root.append(head,track,details,playerHost,controls,status,dock,dockStatus);
+ root.append(head,track,details,playerHost,controls,status,options,dock,dockStatus);
  const player=playerFactory(playerHost,e=>action('player-event',e));
  let visible=false,key='',cards=new Map(),lastEpoch=-1,lastSeq=-1,wasPlayer=false;
  function hide(){
-  if(!visible)return;player.stop();root.hidden=true;root.classList.remove('radio-docked');visible=false;lastEpoch=-1;lastSeq=-1;wasPlayer=false
+  if(!visible)return;expanded=false;options.hidden=true;more.setAttribute('aria-expanded','false');player.stop();root.hidden=true;root.classList.remove('radio-docked');visible=false;lastEpoch=-1;lastSeq=-1;wasPlayer=false
  }
  function render(s,{docked=false}={}){
   if(!s||(docked&&!s.current?.video_id)){hide();return false}
   root.classList.toggle('radio-docked',docked);
   if(!visible){visible=true;root.hidden=false}
   const nowPlayer=!!(s.showPlayer&&s.current?.video_id);
+  root.classList.toggle('radio-browsing',!docked&&!nowPlayer);
   dock.hidden=!docked;dockPlaying=!!s.playing;
   dockToggle.textContent=dockPlaying?'Ⅱ':'▶︎';dockToggle.setAttribute('aria-label',dockPlaying?'Pause':'Play');
   dockStatus.hidden=!docked||nowPlayer;
   if(docked&&!nowPlayer)dockStatus.textContent=s.message||'Choose Play';
   title.textContent=nowPlayer?'Now playing':'Radio';
-  stations.hidden=!nowPlayer;sound.hidden=nowPlayer;refresh.hidden=nowPlayer;track.hidden=nowPlayer;desc.hidden=nowPlayer;
+  stations.hidden=!nowPlayer;sound.hidden=nowPlayer;refresh.hidden=nowPlayer;track.hidden=nowPlayer||!s.stations.length;desc.hidden=nowPlayer;options.hidden=docked||!expanded;more.hidden=docked;
+  details.hidden=!s.current&&!s.stations.length;controls.hidden=!s.current;
   if(!docked){
   const nextKey=JSON.stringify(s.stations.map(i=>[i.id,i.name,i.available,i.count]));
   if(nextKey!==key){
@@ -55,8 +62,8 @@ export function createRadioView(root,action,{playerFactory=createOfficialRadioPl
   for(const [id,b] of cards){b.classList.toggle('radio-selected',id===s.selectedId);b.setAttribute('aria-pressed',String(id===s.selectedId))}
   stationName.textContent=s.station?.name||'Your stations';
   desc.textContent=s.station?.description||(s.loading?'Loading your private catalog…':'');
-  currentTitle.textContent=s.current?s.current.artist+' · '+s.current.title:'No linked track in this station';
-  candidate.textContent=s.current?(isAutoPlayVerified(s.current)?'Verified source':'Candidate source · manual playback only.') : '';
+  currentTitle.textContent=s.current?s.current.artist+' · '+s.current.title:'No linked tracks';
+  candidate.textContent=s.current&&!isAutoPlayVerified(s.current)?'Unverified source · manual play only':'';candidate.hidden=!candidate.textContent;
   play.hidden=!s.current||s.playing;pause.hidden=!s.current||!s.playing;prev.disabled=next.disabled=!s.current;
   original.hidden=shuffle.hidden=nowPlayer||s.selectedId===ALL_STATIONS;
   if(!original.hidden){original.hidden=s.mode==='original';shuffle.hidden=s.mode!=='original'}

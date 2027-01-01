@@ -65,7 +65,7 @@ test('upload is available inside the empty online library and refreshes without 
   onlineGames:{list:async()=>uploaded?[entry]:[],read:async()=>file,choose:done=>{choose=done;return ()=>cleaned++},upload:async(files,{progress})=>{assert.equal(files[0].name,file.name);progress('Uploading file…');uploaded=true;return {summary:'1 added',errors:[]}}}});
  const draw=()=>{const buttons={},texts=[];game.draw({txt:t=>texts.push(t),btn:(id,label)=>buttons[id]=label,footer:t=>texts.push(t),croppedText:t=>texts.push(t)});return {buttons,texts}};
  await game.action('online-library');await new Promise(r=>setImmediate(r));
- assert.equal(draw().buttons['module:shelf-add'],'Add');
+ assert.match(draw().buttons['module:shelf-add'],/^Add|^＋$/);
  game.action('upload-online');assert.equal(typeof choose,'function');
  choose([file]);await new Promise(r=>setImmediate(r));await new Promise(r=>setImmediate(r));
  assert.equal(cleaned,1);assert(draw().texts.some(t=>String(t).includes('sample')));assert(updates>0);game.close();
