@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {ALL_STATIONS,normalizeRadioCatalog,RadioQueue,balancedQueue,loadRadioCatalog,playableIds,youtubeURL,isAutoPlayVerified} from '../dist/radio-catalog.js';
 import {createActivity} from '../dist/radio-activity.js';
 import {createOfficialRadioPlayer,youtubeEmbedURL} from '../dist/radio-player.js';
+import {createRadioView} from '../dist/radio-view.js';
+import {ActivityModules} from '../dist/activity-modules.js';
 import {handleMedia} from '../worker/media.js';
 
 const input={schema_version:1,stations:[
@@ -66,6 +68,39 @@ test('select station only queues metadata, explicit play starts, ended advances,
  activity.action('play');activity.action('player-event',{type:'ended',epoch});assert.notEqual(activity.radioView().current.id,id);assert.equal(activity.radioView().showPlayer,false,'unverified next candidate requires explicit Play');assert.equal(activity.radioView().command,'stop');
  activity.action('player-event',{type:'playing',epoch});assert(!activity.radioView().playing,'stale event ignored');
  activity.park();assert(!activity.radioView().showPlayer);assert(stopped>0);assert(values.size)
+});
+test('parked radio retains its track and responds to scoped transport commands',async()=>{
+ const verified={verified_current_availability:true,verified_embedding:true,verified_recording_version:true,verified_rightsholder:true};
+ const c=normalizeRadioCatalog({...input,tracks:{...input.tracks,a:{...input.tracks.a,...verified},b:{...input.tracks.b,...verified}}});
+ let stops=0,updates=0,other=0;const modules=new ActivityModules({update:id=>{if(id==='md.radio')updates++},loadRadio:async()=>c,random:rng,stopRadioPlayer:()=>stops++},{
+  'md.radio':async()=>({createActivity}),'md.other':async()=>({createActivity:()=>({action:()=>other++})})
+ });
+ modules.open('md.radio');await modules.get('md.radio').ready;await new Promise(r=>setImmediate(r));
+ await modules.action('md.radio','station','quiet');await modules.action('md.radio','original');await modules.action('md.radio','play');
+ const a=modules.get('md.radio').module,s=a.radioView();modules.radioCommand('player-event',{type:'playing',epoch:s.trackEpoch});
+ const prior=stops;modules.park('md.radio');assert.equal(stops,prior);assert.equal(a.radioDockView().trackEpoch,s.trackEpoch);
+ assert.deepEqual(modules.radioTransport(),{playing:true,active:true});
+ modules.open('md.other');await modules.get('md.other').ready;modules.park('md.other');
+ await assert.rejects(modules.action('md.other','anything'),/Focus/);assert.equal(other,0);
+ const before=updates;modules.radioCommand('pause');assert(updates>before);assert.equal(a.radioDockView().command,'pause');
+ modules.radioCommand('next');assert.equal(a.radioDockView().command,'pause');assert.equal(a.radioDockView().current.id,'a');
+ modules.radioCommand('previous');assert.equal(a.radioDockView().current.id,'b');
+ modules.radioCommand('play');const epoch=a.radioDockView().trackEpoch;
+ modules.radioCommand('player-event',{type:'playing',epoch});assert(modules.radioTransport().playing);
+ assert.equal(modules.radioCommand('station','drive'),false);
+ modules.radioCommand('stop');assert.equal(a.radioDockView(),null);assert.equal(modules.radioTransport(),null);
+ modules.radioCommand('player-event',{type:'playing',epoch});assert.equal(a.radioView().playing,false);
+ modules.close('md.radio');assert.equal(modules.radioTransport(),null);
+});
+test('minimize and restore keep one visible player instance and its playback position',()=>{
+ function node(){const classes=new Set();return {children:[],style:{},classList:{toggle(k,v){v?classes.add(k):classes.delete(k)},remove:k=>classes.delete(k),contains:k=>classes.has(k)},append(...nodes){this.children.push(...nodes)},replaceChildren(){this.children=[]},addEventListener(){},setAttribute(){},removeAttribute(){}}}
+ const root=node(),calls=[];
+ const view=createRadioView(root,()=>{},{doc:{createElement:node},playerFactory:()=>({load:(...args)=>calls.push(['load',...args]),play:()=>calls.push(['play']),pause:()=>calls.push(['pause']),stop:()=>calls.push(['stop'])})});
+ const model={stations:[],current:cat().tracks.a,showPlayer:true,playing:true,command:'play',sequence:1,trackEpoch:2};
+ assert(view.render(model));assert(!view.render(model,{docked:true}));assert(root.classList.contains('radio-docked'));assert(!root.hidden);
+ assert(view.render(model));assert(!root.classList.contains('radio-docked'));assert.deepEqual(calls,[['load','AbCdEfGhIj1',2]]);
+ view.render({...model,command:'pause',sequence:2},{docked:true});assert.deepEqual(calls.at(-1),['pause']);
+ view.render(null);assert.deepEqual(calls.at(-1),['stop']);assert(root.hidden);
 });
 test('all-mode includes unassigned linked tracks without changing station definitions',()=>{
  const c=normalizeRadioCatalog({...input,tracks:{...input.tracks,g:{title:'G',artist:'GG',video_id:'AbCdEfGhIj7'},h:{title:'H',artist:'HH'}}});

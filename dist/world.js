@@ -44,9 +44,15 @@ const phoneMedia=createPhoneMedia($('phone-media'),(cmd,value)=>{
  try{Promise.resolve(modules.immediate('md.retro',cmd,value)).catch(e=>creatorMessage(e.message))}catch(e){creatorMessage(e.message)}
 });
 const radioView=createRadioView($('radio-view'),(cmd,value)=>{
- if(cmd==='back'){activities.launcher();return}
- try{Promise.resolve(modules.immediate('md.radio',cmd,value)).catch(e=>creatorMessage(e.message))}catch(e){creatorMessage(e.message)}
+ if(cmd==='back'){hidePanel();return}
+ try{Promise.resolve(modules.radioCommand(cmd,value)).catch(e=>creatorMessage(e.message))}catch(e){creatorMessage(e.message)}
 });
+function renderRadioSurface(){
+ if(session){radioView.hide();return false}
+ const radio=modules.get('md.radio')?.module;
+ const foreground=panel.visible&&boardMode==='activity'&&activities?.active()?.app.id==='md.radio';
+ return radioView.render(foreground?radio?.radioView?.():radio?.radioDockView?.(),{docked:!foreground});
+}
 function activeShelf(){
  const id=activities?.active()?.app.id;
  return panel.visible&&boardMode==='activity'&&(id==='md.retro'||id==='md.radio')&&modules.shelfActive?.(id)?id:null
@@ -289,9 +295,9 @@ const modules=new ActivityModules({
  stopRadioPlayer:()=>radioView.hide(),
  openOfficialRadio:url=>openBrowser(url),
  openSoundCloud:()=>{screenMusic=!!tvAnchor;activities.open('md.soundcloud');syncScreenSurface()},
- radioPlayStart:()=>{screenMusic=false;if(media.kind())media.stop();if(modules.get('md.soundcloud'))activities.close('md.soundcloud')},
+ radioPlayStart:()=>{screenMusic=false;if(media.kind()==='music')media.stop();if(modules.get('md.soundcloud'))activities.close('md.soundcloud')},
  controls:{get:()=>({...gameBindings}),set:raw=>{const next=normalizeXRBindings(raw);if(!next)throw Error('Invalid controller mapping');if(gameInput.owner)throw Error('Release game controls before remapping');gameBindings=next;saveMotion()}},
- update:()=>{if(panel.visible&&boardMode==='activity')drawBoard()},
+ update:id=>{if(panel.visible&&boardMode==='activity'||id==='md.radio')drawBoard()},
  edit:(key,label,value)=>beginEditor('activityField',{appId:activities.active().app.id,key,label,max:2000},value),
  deviceFiles,pickLocal,pickMedia,leaveVR:()=>session.end(),
  onlineMedia:!spatial?{
@@ -481,7 +487,7 @@ function button(id,label,x,y,w,h,go=false){
 }
 function panelStyle(mode=boardMode){
   const radial=!!radialKey(mode);
-  if(!panel.visible){phoneMedia.hide();radioView.hide()}
+  if(!panel.visible){phoneMedia.hide();renderRadioSurface()}
   document.body.classList.toggle('wheel-open',radial&&panel.visible);
   document.body.classList.toggle('panel-open',panel.visible);
   const toggle=$('activities-button');if(toggle)toggle.textContent=panel.visible?(radial?'Close':'Menu'):'Menu';
@@ -502,8 +508,7 @@ function announceChoice(label=''){
 function drawBoard(){
   panelStyle();
   zones=[];frameRect=null;ctx.clearRect(0,0,1080,648);
-  const radioModel=!session&&panel.visible&&boardMode==='activity'&&activities?.active()?.app.id==='md.radio'?modules.get('md.radio')?.module?.radioView?.():null;
-  if(radioView.render(radioModel)){phoneMedia.hide();wheel=null;hover='';runtime.markBoardDirty();return}
+  if(renderRadioSurface()){phoneMedia.hide();wheel=null;hover='';runtime.markBoardDirty();return}
   const flatView=!session&&(phoneLayout()||gameInput.owner==='md.retro')&&panel.visible&&boardMode==='activity'&&activities?.active()?.app.id==='md.retro'
     ?modules.get('md.retro')?.module?.phoneMedia?.():null;
   const directFlatGame=!!(flatView?.mode==='playing'&&flatView.direct);
@@ -513,7 +518,7 @@ function drawBoard(){
   if(!key)announceChoice();
   if(!panel.visible){wheel=null;return}
   if(key){
-    wheel=layoutWheel(key,{registry:activities.registry,running:activities.running(),editing:creator.state.editing,native:spatial,page:wheelPage,seated:!!seated,screenMove:!!media.kind(),screenStop:!!media.kind()});
+    wheel=layoutWheel(key,{registry:activities.registry,running:activities.running(),editing:creator.state.editing,native:spatial,page:wheelPage,seated:!!seated,screenMove:!!media.kind(),screenStop:!!media.kind(),radioTransport:!session?modules.radioTransport():null});
     announceChoice(hover==='wheel:back'?'Back':wheel.items.find(t=>t.id===hover)?.label);
     drawWheel(ctx,wheel,hover);runtime.markBoardDirty();return
   }
@@ -746,6 +751,7 @@ function clickBoard(id,hit){
   if(id.startsWith('wheel-page:')){wheelPage=Math.max(0,wheelPage+(id.endsWith('next')?1:-1));hover='';drawBoard();return}
   if(id==='wheel-action:home'){reset();hidePanel();return}
   if(id==='wheel-action:stand'){standSeat();return}
+  if(id.startsWith('wheel-action:radio-')){const cmd=id.slice('wheel-action:radio-'.length);try{modules.radioCommand(cmd);if(cmd==='stop'){wheelKey='home';drawBoard()}else hidePanel()}catch(e){creatorMessage(e.message)}return}
   if(id==='wheel-action:video'){activities.open('md.retro');void modules.action('md.retro','shelf-add').catch(e=>creatorMessage(e.message));return}
   if(id==='wheel-action:games'||id==='wheel-action:screen-games'){openLibrary('game');return}
   if(id==='wheel-action:watch'||id==='wheel-action:screen-watch'){openLibrary('video');return}

@@ -6,7 +6,7 @@ import {panelRayHit} from '../dist/spatial-controls.js';
 const aim=(angle,r)=>[540+Math.cos(angle)*r,324+Math.sin(angle)*r];
 
 test('the entire sector works near and far for every group',()=>{
- for(const key of ['home','apps','settings','games','media','files','worlds','world','create','object','pins','running','demos','screen']){
+ for(const key of ['home','radio','apps','settings','games','media','files','worlds','world','create','object','pins','running','demos','screen']){
   const layout=layoutWheel(key,{native:true});
   for(const option of layout.items){
    assert.equal(wheelHit(layout,option.x,option.y),option.id);
@@ -63,4 +63,12 @@ test('drawing paints only icons and one optional label, with no window or pie',(
  drawWheel(c,home,'wheel-action:games');
  assert.deepEqual(labels,['Games']);
  assert(Math.max(...radii)<60);
+});
+
+test('active Music offers minimal transport controls and opens the existing radio',()=>{
+ const active={radioTransport:{playing:true,active:true}};
+ assert.equal(layoutWheel('home',active).items[0].id,'wheel:radio');
+ const commands=layoutWheel('radio',active).items.map(i=>i.id);
+ assert.deepEqual(commands,['wheel-action:radio-pause','wheel-action:radio-next','wheel-action:radio-previous','act:open:md.radio','wheel-action:radio-stop']);
+ assert.equal(layoutWheel('radio',{radioTransport:{playing:false,active:true}}).items[0].id,'wheel-action:radio-play');
 });

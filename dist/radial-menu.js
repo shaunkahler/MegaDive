@@ -5,13 +5,14 @@ const item=(label,icon,id)=>({label,icon,id});
 const group=(label,icon,key)=>item(label,icon,'wheel:'+key);
 const app=(label,icon,key)=>item(label,icon,'act:open:md.'+key);
 const root=[item('Music','music','act:open:md.radio'),item('Games','game','wheel-action:games'),item('Watch','tv','wheel-action:watch'),group('World','world','world'),group('More','apps','apps')];
-const titles={home:'Menu',games:'Games',media:'Media',files:'Files',worlds:'Worlds',world:'World',create:'Create',settings:'Settings',apps:'More',demos:'Demos',screen:'Screen',pins:'Pinned',running:'Running',installed:'Installed',object:'Object'};
+const titles={home:'Menu',radio:'Music',games:'Games',media:'Media',files:'Files',worlds:'Worlds',world:'World',create:'Create',settings:'Settings',apps:'More',demos:'Demos',screen:'Screen',pins:'Pinned',running:'Running',installed:'Installed',object:'Object'};
 const iconMap={timer:'timer',ai:'spark',note:'note',web:'globe',world:'world',create:'cube',board:'grid',files:'folder',settings:'gear',play:'game',map:'map',music:'music',app:'apps',chat:'chat',chart:'bars'};
 function appItem(entry){return item(entry.name,iconMap[entry.icon]||'apps','act:open:'+entry.id)}
-export function menuItems(key,{registry,running=[],editing=false,native=false,page=0,seated=false,screenMove=false,screenStop=false}={}){
+export function menuItems(key,{registry,running=[],editing=false,native=false,page=0,seated=false,screenMove=false,screenStop=false,radioTransport=null}={}){
  const list=registry?.list()||[],get=id=>registry?.get(id),pins=registry?.state.pinned||[];
  const library=item('Manage apps','list','act:library'),settings=app('Preferences','gear','settings');
  switch(key){
+ case 'radio':return radioTransport?[item(radioTransport.playing?'Pause':'Play',radioTransport.playing?'pause':'play','wheel-action:radio-'+(radioTransport.playing?'pause':'play')),item('Skip','skip','wheel-action:radio-next'),item('Previous','previous','wheel-action:radio-previous'),item('Open radio','list','act:open:md.radio'),item('Stop','close','wheel-action:radio-stop')]:[app('Stations','music','radio')];
  case 'games':return [item('Library','game','wheel-action:games')];
  case 'media':return [item('Watch','tv','wheel-action:watch')];
  case 'screen':{
@@ -34,7 +35,7 @@ export function menuItems(key,{registry,running=[],editing=false,native=false,pa
   const a=list.filter(e=>!e.id.startsWith('md.')),start=page*6;
   return [...a.slice(start,start+6).map(appItem),...(start?[item('Previous','back','wheel-page:prev')]:[]),...(a.length>start+6?[item('More','more','wheel-page:next')]:[])]
  }
- default:return seated?[...root,item('Stand up','stand','wheel-action:stand')]:root
+ default:{const items=radioTransport?[group('Music','music','radio'),...root.slice(1)]:root;return seated?[...items,item('Stand up','stand','wheel-action:stand')]:items}
  }
 }
 export function layoutWheel(key,state){
@@ -95,6 +96,9 @@ function icon(c,name,x,y,size,color){
  case 'gear':circle(24,24,6);c.beginPath();for(let i=0;i<=32;i++){const a=(i-.5)*TAU/32,r=i%4<2?20:15;c.lineTo(24+Math.cos(a)*r,24+Math.sin(a)*r)}c.closePath();c.stroke();break;
  case 'apps':for(const a of [6,27])for(const b of [6,27])rect(a,b,15,15,4);break;
  case 'grid':rect(6,6,36,36);for(const a of [18,30]){line(a,6,a,42);line(6,a,42,a)}break;
+ case 'pause':line(16,10,16,38);line(32,10,32,38);break;
+ case 'skip':line(10,10,30,24,10,38,10,10);line(35,10,35,38);break;
+ case 'previous':line(38,10,18,24,38,38,38,10);line(13,10,13,38);break;
  case 'play':case 'tv':case 'film':rect(4,9,40,27,5);line(20,16,31,22,20,29,20,16);if(name==='tv')line(15,42,33,42);break;
  case 'star':case 'spark':{const n=name==='star'?5:4;c.beginPath();for(let i=0;i<=2*n;i++){let a=i*Math.PI/n-Math.PI/2,r=i%2?(n===5?10:7):21;c.lineTo(24+Math.cos(a)*r,24+Math.sin(a)*r)}c.closePath();c.stroke();break}
  case 'wave':case 'bars':[7,14,21,28,35,42].forEach((v,i)=>{const h=[5,12,18,9,15,7][i];line(v,24-h,v,24+h)});break;

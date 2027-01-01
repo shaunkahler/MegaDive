@@ -31,7 +31,7 @@ export function createOfficialRadioPlayer(host,emit,{win=window,doc=document,api
   if(!frame||doc.hidden||host.hidden)return false;
   const r=frame.getBoundingClientRect();
   const w=Math.max(0,Math.min(r.right,win.innerWidth||doc.documentElement.clientWidth)-Math.max(0,r.left)),h=Math.max(0,Math.min(r.bottom,win.innerHeight||doc.documentElement.clientHeight)-Math.max(0,r.top));
-  return r.width>=200&&r.height>=200&&w*h>=r.width*r.height*.5
+  return r.width>=200&&r.height>=200&&w*h>r.width*r.height*.5
  };
  const event=type=>emit({type,epoch});
  function stop(){
@@ -52,7 +52,7 @@ export function createOfficialRadioPlayer(host,emit,{win=window,doc=document,api
   if(win.IntersectionObserver){observer=new win.IntersectionObserver(entries=>{
    // Never leave a playing official video out of the viewport. The player
    // cannot be disguised as a texture, audio-only stream, or hidden widget.
-   if(mine===token&&entries.some(e=>!e.isIntersecting||e.intersectionRatio<0.5))interrupt()
+   if(mine===token&&entries.some(e=>!e.isIntersecting||e.intersectionRatio<=0.5))interrupt()
   },{threshold:[0,0.5]});observer.observe(frame)}
   void apiLoader(win,doc).then(YT=>{
    if(mine!==token||!frame)return;

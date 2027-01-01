@@ -165,3 +165,11 @@ body.immersive .module-frame-phone-game{opacity:0;z-index:-1}
 .radio-player{width:min(100%,680px);margin:0 auto}
 .radio-player iframe{display:block;width:100%;aspect-ratio:16/9;min-width:200px;min-height:200px;border:0;background:#091b23}
 @media(max-width:560px){#radio-view{width:calc(100vw - 16px);max-height:calc(100dvh - 16px)}.radio-head{gap:6px}.radio-tools{gap:5px}#radio-view .radio-tools button{padding:6px 9px}}
+
+/* Parked radio remains the same visible official iframe. The spatial Music
+   radial owns transport controls, so no permanent transport chrome is needed. */
+#radio-view.radio-docked{left:auto;right:max(8px,env(safe-area-inset-right));top:max(78px,calc(env(safe-area-inset-top) + 56px));transform:none;width:200px;height:200px;max-height:none;margin:0;padding:0;border:0;border-radius:0;overflow:visible;background:none;box-shadow:none;z-index:7}
+#radio-view.radio-docked > :not(.radio-player){display:none!important}
+#radio-view.radio-docked .radio-player{margin:0;width:200px;height:200px}
+#radio-view.radio-docked .radio-player iframe{width:200px;height:200px;min-width:200px;min-height:200px;aspect-ratio:auto}
+@media(max-height:300px){#radio-view.radio-docked{top:4px}}

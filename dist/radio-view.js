@@ -6,7 +6,7 @@ export function createRadioView(root,action,{playerFactory=createOfficialRadioPl
  const el=(tag,cls,text)=>{const n=doc.createElement(tag);if(cls)n.className=cls;if(text)n.textContent=text;return n};
  const button=(label,cmd,value,cls='')=>{const b=el('button',cls,label);b.type='button';b.addEventListener('click',()=>action(cmd,value));return b};
  const head=el('header','radio-head'),title=el('h2','','Radio'),tools=el('div','radio-tools');
- const stations=button('Stations','stations'),sound=button('SoundCloud','soundcloud'),refresh=button('Refresh','reload'),back=button('Done','back');
+ const stations=button('Stations','stations'),sound=button('SoundCloud','soundcloud'),refresh=button('Refresh','reload'),back=button('Return to world','back');
  tools.append(stations,sound,refresh,back);head.append(title,tools);
  const track=el('div','radio-covers'),details=el('div','radio-details'),stationName=el('h3'),desc=el('p','radio-desc'),currentTitle=el('strong','radio-current'),candidate=el('small','radio-candidate');
  details.append(stationName,desc,currentTitle,candidate);
@@ -20,14 +20,16 @@ export function createRadioView(root,action,{playerFactory=createOfficialRadioPl
  const player=playerFactory(playerHost,e=>action('player-event',e));
  let visible=false,key='',cards=new Map(),lastEpoch=-1,lastSeq=-1,wasPlayer=false;
  function hide(){
-  if(!visible)return;player.stop();root.hidden=true;visible=false;lastEpoch=-1;lastSeq=-1;wasPlayer=false
+  if(!visible)return;player.stop();root.hidden=true;root.classList.remove('radio-docked');visible=false;lastEpoch=-1;lastSeq=-1;wasPlayer=false
  }
- function render(s){
-  if(!s){hide();return false}
+ function render(s,{docked=false}={}){
+  if(!s||(docked&&(!s.showPlayer||!s.current?.video_id))){hide();return false}
+  root.classList.toggle('radio-docked',docked);
   if(!visible){visible=true;root.hidden=false}
   const nowPlayer=!!(s.showPlayer&&s.current?.video_id);
   title.textContent=nowPlayer?'Now playing':'Radio';
   stations.hidden=!nowPlayer;sound.hidden=nowPlayer;refresh.hidden=nowPlayer;track.hidden=nowPlayer;desc.hidden=nowPlayer;
+  if(!docked){
   const nextKey=JSON.stringify(s.stations.map(i=>[i.id,i.name,i.available,i.count]));
   if(nextKey!==key){
    const position=track.scrollLeft;key=nextKey;cards=new Map();track.replaceChildren();
@@ -50,6 +52,7 @@ export function createRadioView(root,action,{playerFactory=createOfficialRadioPl
   if(!original.hidden){original.hidden=s.mode==='original';shuffle.hidden=s.mode!=='original'}
   open.hidden=!s.current;if(s.current)open.href=youtubeURL(s.current.video_id);else open.removeAttribute('href');
   status.textContent=s.message||'';
+  }
   playerHost.hidden=!nowPlayer;
   if(nowPlayer){
    if(lastEpoch!==s.trackEpoch||!wasPlayer){
@@ -61,7 +64,7 @@ export function createRadioView(root,action,{playerFactory=createOfficialRadioPl
     lastSeq=s.sequence;if(s.command==='play')player.play();else if(s.command==='pause')player.pause()
    }
   }else if(wasPlayer){player.stop();lastEpoch=-1;lastSeq=-1}
-  wasPlayer=nowPlayer;return true
+  wasPlayer=nowPlayer;return !docked
  }
  return {render,hide,destroy(){player.destroy();root.hidden=true}}
 }

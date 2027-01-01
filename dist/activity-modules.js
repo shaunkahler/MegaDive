@@ -15,7 +15,7 @@ export class ActivityModules {
   entry={foreground:true,module:null,error:'',closed:false};this.entries.set(id,entry);
   entry.ready=Promise.resolve().then(()=>this.loaders[id]()).then(({createActivity})=>{
    if(entry.closed)return;
-   const api={...this.host,owner:id,update:()=>{if(!entry.closed&&entry.foreground)this.host.update()}};
+   const api={...this.host,owner:id,update:()=>{if(!entry.closed&&(entry.foreground||id==='md.radio'))this.host.update(id)}};
    entry.module=createActivity(api);if(entry.foreground)entry.module.focus?.();else entry.module.park?.();api.update();
   }).catch(e=>{if(!entry.closed){entry.error=String(e.message||e);if(entry.foreground)this.host.update()}});
   return true
@@ -34,6 +34,8 @@ export class ActivityModules {
   const e=this.get(id);if(e?.module&&e.foreground)return e.module.action(command,value);
   return this.action(id,command,value)
  }
+ radioTransport(){return this.get('md.radio')?.module?.transport?.()||null}
+ radioCommand(command,value){const e=this.get('md.radio');if(!e?.module)return false;if(e.foreground)return e.module.action(command,value);return e.module.backgroundAction?.(command,value)??false}
  phase(id){return this.get(id)?.module?.phase?.()}
  draw(id,p){const e=this.get(id);if(e?.module)e.module.draw(p);else{
   p.txt(e?.error?'Module unavailable':'Loading activity…',540,280,30,'#e7f8f6',650,'center');
