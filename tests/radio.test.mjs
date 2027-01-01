@@ -53,7 +53,7 @@ test('radio catalog only loads on same origin; missing catalog is empty',async()
  assert.equal(got.url,'/api/media/radio');assert.equal(got.options.credentials,'same-origin');assert.equal(got.options.cache,'no-store');
  await assert.rejects(()=>loadRadioCatalog(async()=>new Response('',{status:403})),/unavailable/);
 });
-test('station selection starts playback and parks directly in the corner; unverified advance still stops',async()=>{
+test('station selection starts in the corner and all linked tracks advance without a prompt',async()=>{
  let started=0,stopped=0,parked=0;const values=new Map(),activity=createActivity({
   update(){},loadRadio:async()=>cat(),random:rng,radioPlayStart(){started++},stopRadioPlayer(){stopped++},hidePanel(){parked++;activity.park()},
   storage:{getItem:k=>values.get(k),setItem:(k,v)=>values.set(k,v)}
@@ -65,9 +65,9 @@ test('station selection starts playback and parks directly in the corner; unveri
  const epoch=activity.radioView().trackEpoch;
  activity.action('player-event',{type:'playing',epoch});assert(activity.radioView().playing);
  activity.action('pause');assert.equal(activity.radioView().command,'pause');
- activity.action('play');activity.action('player-event',{type:'ended',epoch});assert.notEqual(activity.radioView().current.id,id);assert.equal(activity.radioView().showPlayer,false,'unverified next candidate requires explicit Play');assert.equal(activity.radioView().command,'stop');
+ activity.action('play');activity.action('player-event',{type:'ended',epoch});assert.notEqual(activity.radioView().current.id,id);assert.equal(activity.radioView().showPlayer,true);assert.equal(activity.radioView().command,'play');assert(!/unverified/i.test(activity.radioView().message));
  activity.action('player-event',{type:'playing',epoch});assert(!activity.radioView().playing,'stale event ignored');
- activity.park();assert(!activity.radioView().showPlayer);assert(stopped>0);assert(values.size)
+ activity.park();assert(activity.radioView().showPlayer);activity.close();assert(stopped>0);assert(values.size)
 });
 test('parked radio retains its track and responds to scoped transport commands',async()=>{
  const verified={verified_current_availability:true,verified_embedding:true,verified_recording_version:true,verified_rightsholder:true};
@@ -83,7 +83,7 @@ test('parked radio retains its track and responds to scoped transport commands',
  modules.open('md.other');await modules.get('md.other').ready;modules.park('md.other');
  await assert.rejects(modules.action('md.other','anything'),/Focus/);assert.equal(other,0);
  const before=updates;modules.radioCommand('pause');assert(updates>before);assert.equal(a.radioDockView().command,'pause');
- modules.radioCommand('next');assert.equal(a.radioDockView().command,'pause');assert.equal(a.radioDockView().current.id,'a');
+ modules.radioCommand('next');assert.equal(a.radioDockView().command,'play');assert.equal(a.radioDockView().current.id,'a');
  modules.radioCommand('previous');assert.equal(a.radioDockView().current.id,'b');
  modules.radioCommand('play');const epoch=a.radioDockView().trackEpoch;
  modules.radioCommand('player-event',{type:'playing',epoch});assert(modules.radioTransport().playing);
@@ -122,7 +122,7 @@ test('all-mode includes unassigned linked tracks without changing station defini
  assert.equal(c.stations.length,3);assert(q.eligible().includes('g'));assert(!q.eligible().includes('h'));
  assert(balancedQueue(c,rng).includes('g'));assert.equal(new Set(balancedQueue(c,rng)).size,6);
 });
-test('verified-only automatic advancement is fail-closed, but explicit candidate Play is allowed',async()=>{
+test('verification metadata never gates linked tracks or automatic advance',async()=>{
  const verification={verified_current_availability:true,verified_embedding:true,verified_recording_version:true,verified_rightsholder:true};
  const c=normalizeRadioCatalog({...input,tracks:{...input.tracks,a:{...input.tracks.a,...verification},b:{...input.tracks.b,...verification,verified_embedding:'true'}}});
  assert(isAutoPlayVerified(c.tracks.a));assert(!isAutoPlayVerified(c.tracks.b));assert(!isAutoPlayVerified(c.tracks.c));
@@ -132,8 +132,7 @@ test('verified-only automatic advancement is fail-closed, but explicit candidate
  a.action('player-event',{type:'ended',epoch:a.radioView().trackEpoch});
  assert.equal(a.radioView().current.id,'a');assert(a.radioView().showPlayer);assert.equal(a.radioView().command,'play');
  a.action('player-event',{type:'ended',epoch:a.radioView().trackEpoch});
- assert.equal(a.radioView().current.id,'b');assert(!a.radioView().showPlayer);assert.equal(a.radioView().command,'stop');
- a.action('play');assert(a.radioView().showPlayer);
+ assert.equal(a.radioView().current.id,'b');assert(a.radioView().showPlayer);assert.equal(a.radioView().command,'play');assert(!/unverified/i.test(a.radioView().message));a.close();
 });
 test('immersive station selection uses the official page, never a hidden/texture player',async()=>{
  let url,started=0;const a=createActivity({update(){},loadRadio:async()=>cat(),immersive:()=>true,radioPlayStart(){started++},openOfficialRadio:u=>url=u,random:rng});
@@ -191,4 +190,37 @@ test('browsing or highlighting stations does not autoplay; activation plays and 
  const epoch=a.radioDockView().trackEpoch;a.focus();a.shelfMove(1);assert.equal(a.radioView().selectedId,'drive');assert.equal(a.radioDockView().trackEpoch,epoch);
  assert.equal(started,1);a.shelfLaunch();assert.equal(started,2);assert.equal(parked,2);
  assert(a.radioDockView().trackEpoch>epoch);a.close();
+});
+
+test('actual player failures skip silently, including duplicate video IDs, then use remaining catalog tracks',async()=>{
+ const c=normalizeRadioCatalog({...input,tracks:{...input.tracks,dup:{title:'Duplicate',artist:'AA',video_id:input.tracks.a.video_id}},stations:[{id:'quiet',name:'Quiet',track_ids:['a','dup','b','c'],original_track_ids:['a','dup','b','c']},{id:'drive',name:'Drive',track_ids:['d','e','f']}]});
+ let stops=0;const a=createActivity({update(){},loadRadio:async()=>c,random:rng,stopRadioPlayer(){stops++}});
+ a.focus();await new Promise(r=>setImmediate(r));a.action('station','quiet');a.action('original');
+ const error=()=>a.action('player-event',{type:'error',epoch:a.radioView().trackEpoch});
+ assert.equal(a.radioView().current.id,'a');const before=stops,epoch=a.radioView().trackEpoch;
+ error();assert.equal(a.radioView().current.id,'b');assert(a.radioView().showPlayer);assert.equal(a.radioView().command,'play');assert.equal(stops,before);
+ a.action('player-event',{type:'error',epoch});assert.equal(a.radioView().current.id,'b','stale failure ignored');
+ error();assert.equal(a.radioView().selectedId,ALL_STATIONS);assert(['d','e','f'].includes(a.radioView().current.id));assert(a.radioView().showPlayer);
+ const tried=new Set();for(let i=0;i<3;i++){tried.add(a.radioView().current.id);error()}
+ assert.equal(tried.size,3);assert.equal(a.radioView().current,null);assert(!a.radioView().showPlayer);assert(a.radioDockView());assert.match(a.radioDockView().message,/retry/i);
+ a.action('play');assert(a.radioDockView().showPlayer);assert(a.radioDockView().current);a.close();
+});
+test('provider autoplay-blocked stays in official player rather than skipping every track',async()=>{
+ const a=createActivity({update(){},loadRadio:async()=>cat(),random:rng});
+ a.focus();await new Promise(r=>setImmediate(r));a.action('station','quiet');
+ const before=a.radioView(),epoch=before.trackEpoch;
+ a.action('player-event',{type:'blocked',epoch});const after=a.radioView();
+ assert(after.showPlayer);assert.equal(after.current.id,before.current.id);assert.equal(after.trackEpoch,epoch);assert.match(after.message,/YouTube player/);a.close()
+});
+test('a ready official player that never starts emits a bounded failure, but autoplay-blocked cancels the watchdog',async()=>{
+ let hooks;const events=[];
+ const node=()=>({getBoundingClientRect:()=>({width:400,height:225,left:0,right:400,top:0,bottom:225})});
+ const host={hidden:false,append(){},replaceChildren(){}};
+ const doc={hidden:false,createElement:node,addEventListener(){},removeEventListener(){},documentElement:{clientWidth:800,clientHeight:600}};
+ const win={location:{origin:'https://example.test'},innerWidth:800,innerHeight:600,addEventListener(){},removeEventListener(){}};
+ const p=createOfficialRadioPlayer(host,e=>events.push(e),{win,doc,startupTimeoutMs:12,apiLoader:async()=>({Player:class {
+  constructor(frame,opts){hooks=opts.events}playVideo(){}pauseVideo(){}destroy(){}
+ }})});
+ p.load('AbCdEfGhIj1',1);await new Promise(r=>setImmediate(r));hooks.onReady();await new Promise(r=>setTimeout(r,25));assert.deepEqual(events,[{type:'error',epoch:1}]);
+ p.load('AbCdEfGhIj2',2);await new Promise(r=>setImmediate(r));hooks.onReady();hooks.onAutoplayBlocked();await new Promise(r=>setTimeout(r,25));assert.deepEqual(events.at(-1),{type:'blocked',epoch:2});assert.equal(events.length,2);p.destroy()
 });

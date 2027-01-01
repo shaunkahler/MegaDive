@@ -2,8 +2,8 @@
 // unlinked/ambiguous recordings stay in the catalog but never enter the queue.
 const ID=/^[A-Za-z0-9:._-]{1,160}$/;
 export const VIDEO_ID=/^[A-Za-z0-9_-]{11}$/;
-// A metadata candidate is not a playback authorization. Only the four explicit
-// owner-verified assertions permit automatic advancement into a recording.
+// Optional catalog quality metadata. It does not gate the official player's
+// playback or automatic advancement; the provider determines availability.
 export function isAutoPlayVerified(track){return !!track?.video_id && ['verified_current_availability','verified_embedding','verified_recording_version','verified_rightsholder'].every(k=>track[k]===true)}
 const MODES=new Set(['shuffle','original']);
 export const ALL_STATIONS='@all';
@@ -57,9 +57,9 @@ export function balancedQueue(catalog,rng=Math.random){
 }
 export class RadioQueue{
  constructor(catalog,rng=Math.random){this.catalog=catalog;this.rng=rng;this.stationId='';this.mode='shuffle';this.bag=[];this.cursor=-1;this.failed=new Set()}
- select(stationId,mode='shuffle'){
+ select(stationId,mode='shuffle',rejected=[]){
   if(stationId!==ALL_STATIONS&&!this.catalog.stations.some(s=>s.id===stationId))throw Error('Unknown radio station');
-  this.stationId=stationId;this.mode=stationId===ALL_STATIONS?'shuffle':MODES.has(mode)?mode:'shuffle';this.failed.clear();this.rebuild();return this.next()
+  this.stationId=stationId;this.mode=stationId===ALL_STATIONS?'shuffle':MODES.has(mode)?mode:'shuffle';this.failed=new Set(rejected);this.rebuild();return this.next()
  }
  eligible(){
   if(this.stationId===ALL_STATIONS)return Object.keys(this.catalog.tracks).filter(id=>!!this.catalog.tracks[id].video_id);
@@ -89,6 +89,10 @@ export class RadioQueue{
   return this.current()
  }
  reject(id){if(this.catalog.tracks[id])this.failed.add(id)}
+ rejectVideo(id){
+  const video=this.catalog.tracks[id]?.video_id;if(!video)return;
+  for(const t of Object.values(this.catalog.tracks))if(t.video_id===video)this.failed.add(t.id)
+ }
  snapshot(){return {stationId:this.stationId,mode:this.mode,bag:this.bag.slice(),cursor:this.cursor}}
  restore(raw){
   if(!raw||!Array.isArray(raw.bag)||!raw.bag.length||raw.bag.length>12000||!Number.isInteger(raw.cursor)||raw.cursor<0||raw.cursor>=raw.bag.length)return false;

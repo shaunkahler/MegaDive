@@ -30,17 +30,18 @@ export function createRadioView(root,action,{playerFactory=createOfficialRadioPl
   if(!visible)return;closeOptions();player.stop();root.hidden=true;root.classList.remove('radio-docked');visible=false;lastEpoch=-1;lastSeq=-1;wasPlayer=false
  }
  function render(s,{docked=false}={}){
-  if(!s||(docked&&!s.current?.video_id)){hide();return false}
+  if(!s||(docked&&!s.current?.video_id&&!s.transportActive)){hide();return false}
   root.classList.toggle('radio-docked',docked);root.classList.toggle('radio-browsing',!docked);
   if(!visible){visible=true;root.hidden=false}
   const nowPlayer=!!(s.showPlayer&&s.current?.video_id),hasTransport=!!(s.transportActive||nowPlayer);
   shelf.hidden=docked;corner.hidden=!hasTransport;dock.hidden=!hasTransport;
   if(docked)closeOptions();
-  dockPlaying=!!s.playing;dockToggle.textContent=dockPlaying?'Ⅱ':'▶︎';dockToggle.setAttribute('aria-label',dockPlaying?'Pause':'Play');
+  dockPlaying=!!(s.playing||(nowPlayer&&s.command==='play'&&/^Opening/.test(s.message||'')));dockToggle.textContent=dockPlaying?'Ⅱ':'▶︎';dockToggle.setAttribute('aria-label',dockPlaying?'Pause':'Play');
   // Only exceptional states need text; do not duplicate the video title or
   // show another large player, heading, or Play screen.
   const notice=!nowPlayer?s.message||'Select Play to continue':s.message||'';
   dockStatus.textContent=notice;dockStatus.hidden=!notice;
+  dockPrev.disabled=dockNext.disabled=!s.current;
   dockOpen.hidden=!(hasTransport&&s.current?.video_id&&(!nowPlayer||(!s.playing&&s.message&&!/^Opening/.test(s.message))));
   if(s.current?.video_id)dockOpen.href=youtubeURL(s.current.video_id);else dockOpen.removeAttribute('href');
   if(!docked){
@@ -49,7 +50,7 @@ export function createRadioView(root,action,{playerFactory=createOfficialRadioPl
     const position=track.scrollLeft;key=nextKey;cards=new Map();track.replaceChildren();
     for(const st of s.stations){
      const b=button('', 'station',st.id,'radio-cover');
-     b.setAttribute('aria-label','Play '+st.name+', '+st.available+' candidate tracks');b.disabled=!st.available;
+     b.setAttribute('aria-label','Play '+st.name+', '+st.available+' linked tracks');b.disabled=!st.available;
      const art=el('span','radio-cover-art','♫');art.style.backgroundColor=st.color+'aa';
      b.append(art,el('strong','radio-cover-name',st.name));track.append(b);cards.set(st.id,b);
     }

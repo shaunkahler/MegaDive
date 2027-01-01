@@ -1,4 +1,4 @@
-import {ALL_STATIONS,RadioQueue,loadRadioCatalog,playableIds,youtubeURL,isAutoPlayVerified} from './radio-catalog.js';
+import {ALL_STATIONS,RadioQueue,loadRadioCatalog,playableIds,youtubeURL} from './radio-catalog.js';
 import {clampShelfScroll,scrollShelf,shelfMetrics,visibleShelfRange} from './media-catalog.js';
 const SAVE='megadive-radio-queue-v1';
 const COLORS=['#275567','#65516e','#553f64','#27685f','#754754','#314e78','#6c5739','#46506f'];
@@ -38,28 +38,37 @@ export function createActivity(api){
   if(t)play();else update('No linked tracks in this station.')
  }
  function play(){
-  const t=queue?.current();if(!t){update('No linked tracks in this station.');return}
+  // An explicit retry after every candidate failed starts a fresh pass.
+  let t=queue?.current();
+  if(!t&&queue&&transportActive){t=queue.select(queue.stationId,queue.mode);save()}
+  if(!t){update('No linked tracks in this station.');return}
   api.radioPlayStart?.();
   if(api.immersive?.()){
    stopPlayer();api.openOfficialRadio?.(youtubeURL(t.video_id));update('Continue on YouTube after leaving VR.');return
   }
-  // Selecting a station is an intentional manual Play of its first candidate.
-  // The single official player goes straight to its visible corner dock.
-  // Automatic advance remains verified-only, including after a manual start.
+  // A station selection starts the visible official corner player immediately.
   transportActive=true;if(!showPlayer){showPlayer=true;trackEpoch++}
   command='play';sequence++;message='Opening…';
   if(foreground)api.hidePanel?.();
   update()
  }
- function advance(delta=1){
+ function advance(delta=1,keepPaused=false){
   if(!queue)return;
-  const t=delta<0?queue.previous():queue.next();save();
-  if(!t){stopPlayer();update('No usable candidates remain in this station.');return}
-  const continuePlaying=showPlayer&&command==='play';trackEpoch++;playing=false;
-  // Skip/ended may move the cursor to a candidate, but may never start it.
-  if(showPlayer&&!isAutoPlayVerified(t)){stopPlayer(true);update('Next source is unverified. Choose Play to review it.');return}
-  command=showPlayer?(continuePlaying?'play':'pause'):'stop';sequence++;
-  update(showPlayer?'Opening verified track…':'Ready. Choose Play.')
+  let t=delta<0?queue.previous():queue.next();
+  // Stay in the selected station unless all of its linked sources have
+  // actually failed. Then continue in the all-stations queue without retrying
+  // the failed video IDs. Only a deliberate reset clears this failure set.
+  if(!t&&queue.stationId!==ALL_STATIONS){
+   const rejected=[...queue.failed];
+   selected=highlighted=ALL_STATIONS;t=queue.select(ALL_STATIONS,'shuffle',rejected)
+  }
+  save();
+  if(!t){
+   stopPlayer(true);update('No playable tracks. Tap Play to retry.');return
+  }
+  if(api.immersive?.()){stopPlayer();api.openOfficialRadio?.(youtubeURL(t.video_id));return}
+  transportActive=true;showPlayer=true;trackEpoch++;playing=false;command=keepPaused?'pause':'play';sequence++;
+  update(keepPaused?'':'Opening…')
  }
  function playerEvent(e){
   if((!foreground&&!transportActive)||!showPlayer||e?.epoch!==trackEpoch)return;
@@ -68,7 +77,7 @@ export function createActivity(api){
   if(e.type==='ended'){playing=false;advance();return}
   if(e.type==='blocked'){playing=false;update('Tap the YouTube player to start.');return}
   if(e.type==='error'){
-   playing=false;queue.reject(queue.current()?.id);update('This candidate cannot play here. Skip it or open YouTube.');return
+   playing=false;queue.rejectVideo(queue.current()?.id);advance(1,command==='pause');return
   }
   if(e.type==='interrupted'){stopPlayer(true);update('Playback stopped when the player was no longer visible.');return}
   if(e.type==='api-unavailable'){playing=false;update('Use the YouTube player controls.');return}
@@ -78,7 +87,7 @@ export function createActivity(api){
   focus(){foreground=true;if(!catalog)void load()},
   park(){foreground=false;more=false;save()},
   phase(){return showPlayer&&playing?'background':'suspended'},
-  transport(){return transportActive&&queue?.current()?{playing,active:true}:null},
+  transport(){return transportActive&&queue?{playing,active:true}:null},
   backgroundAction(cmd,value){if(!transportActive||!['play','pause','next','previous','stop','player-event'].includes(cmd))return false;return this.action(cmd,value)},
   close(){closed=true;loadToken++;foreground=false;stopPlayer();save()},
   action(cmd,value){
@@ -102,7 +111,7 @@ export function createActivity(api){
   shelfMove(delta){const cards=stationCards();if(!cards.length)return;const i=Math.max(0,Math.min(cards.length-1,cards.findIndex(s=>s.id===highlighted)+delta));highlighted=cards[i].id;const m=shelfMetrics();const x=i*m.stride;if(x<scroll)scroll=x;else if(x+m.cardW>scroll+m.view)scroll=x+m.cardW-m.view;scroll=clampShelfScroll(scroll,cards.length);update()},
   shelfLaunch(){return choose(highlighted)},
   radioView:()=>model(),
-  radioDockView:()=>transportActive&&queue?.current()?model(true):null,
+  radioDockView:()=>transportActive&&queue?model(true):null,
   draw({txt,btn,footer,ctx,zone,croppedText}){
    txt('Radio',36,42,30,'#e7f8f6',700);
    btn('module:radio-more',more?'−':'⋯',908,12,72,56);
