@@ -224,8 +224,8 @@ export function createActivityUI(catalog,host){
   }else if(mode==='activity'){
    if(!active){head('Activity unavailable');btn('launcher','Open launcher',350,260,380,75,true);return true}
    const app=active.app;
-   if(!['md.timer','md.grid','md.arcade','md.prompt','md.notes','md.retro','md.radio'].includes(app.id))croppedText(app.surface?.title||app.name,30,40,658,30,'#f3fffc',700);
-   if(['md.retro','md.radio'].includes(app.id))btn('park','×',992,12,60,56);
+   if(!['md.timer','md.grid','md.arcade','md.prompt','md.notes','md.retro','md.radio','md.watch','md.video'].includes(app.id))croppedText(app.surface?.title||app.name,30,40,658,30,'#f3fffc',700);
+   if(['md.retro','md.radio','md.watch','md.video'].includes(app.id))btn('park','×',992,12,60,56);
    else{btn('park','Hide',756,12,140,56);btn('close','Done',908,12,144,56);}
    if(host.modules?.has(app.id)){host.modules.draw(app.id,{txt,btn,sub,footer,roundRect,ctx,croppedText,output,zone:(id,...bounds)=>zone('act:'+id,...bounds)});return true}
    if(app.id==='md.timer'){

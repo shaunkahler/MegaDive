@@ -1,9 +1,10 @@
 import {ALL_STATIONS,RadioQueue,loadRadioCatalog,playableIds,youtubeURL} from './radio-catalog.js';
 import {clampShelfScroll,scrollShelf,shelfMetrics,visibleShelfRange} from './media-catalog.js';
-const SAVE='megadive-radio-queue-v1';
+const RADIO_SAVE='megadive-radio-queue-v1';
 const COLORS=['#275567','#65516e','#553f64','#27685f','#754754','#314e78','#6c5739','#46506f'];
 function color(id){let n=0;for(const c of id)n=(n*31+c.charCodeAt(0))>>>0;return COLORS[n%COLORS.length]}
-export function createActivity(api){
+export function createActivity(api,{watch=false}={}){
+ const SAVE=watch?'megadive-watch-queue-v1':RADIO_SAVE,label=watch?'Watch':'Radio',noun=watch?'videos':'tracks';
  let catalog=null,queue=null,selected=ALL_STATIONS,loading=false,closed=false,foreground=false,scroll=0,message='',playing=false,showPlayer=false,transportActive=false,command='stop',sequence=0,trackEpoch=0;
  let loadToken=0,more=false,highlighted=ALL_STATIONS;
  function save(){try{(api.storage||globalThis.localStorage)?.setItem(SAVE,JSON.stringify(queue?.snapshot()))}catch{}}
@@ -11,13 +12,13 @@ export function createActivity(api){
  const stationCards=()=>{
   if(!catalog)return [];
   const all=Object.keys(catalog.tracks);
-  const cards=[{id:ALL_STATIONS,name:'Shuffle everything',description:'A balanced mix from every station.',count:all.length,available:all.filter(id=>catalog.tracks[id]?.video_id).length}];
+  const cards=[{id:ALL_STATIONS,name:'Shuffle everything',description:watch?'A balanced mix from every channel.':'A balanced mix from every station.',count:all.length,available:all.filter(id=>catalog.tracks[id]?.video_id).length}];
   for(const s of catalog.stations)cards.push({...s,count:s.track_ids.length,available:playableIds(catalog,s).length});
-  return cards.map(s=>({...s,color:color(s.id)}))
+  return cards.map(s=>({...s,color:color(s.id),artId:watch?catalog.tracks[(s.track_ids||all).find(id=>catalog.tracks[id]?.video_id)]?.video_id:undefined}))
  };
  async function load(){
   if(loading||closed)return;
-  loading=true;const token=++loadToken;update('Loading your private stations…');
+  loading=true;const token=++loadToken;update(`Loading your private ${watch?'channels':'stations'}…`);
   try{
    const data=await (api.loadRadio||loadRadioCatalog)();if(closed||token!==loadToken)return;
    catalog=data;queue=new RadioQueue(catalog,api.random||Math.random);
@@ -42,7 +43,7 @@ export function createActivity(api){
   let t=queue?.current();
   if(!t&&queue&&transportActive){t=queue.select(queue.stationId,queue.mode);save()}
   if(!t){update('No linked tracks in this station.');return}
-  api.radioPlayStart?.();
+  if(!watch)api.radioPlayStart?.();
   if(api.immersive?.()){
    stopPlayer();api.openOfficialRadio?.(youtubeURL(t.video_id));update('Continue on YouTube after leaving VR.');return
   }
@@ -58,13 +59,13 @@ export function createActivity(api){
   // Stay in the selected station unless all of its linked sources have
   // actually failed. Then continue in the all-stations queue without retrying
   // the failed video IDs. Only a deliberate reset clears this failure set.
-  if(!t&&queue.stationId!==ALL_STATIONS){
+  if(!t&&queue.stationId!==ALL_STATIONS&&!watch){
    const rejected=[...queue.failed];
    selected=highlighted=ALL_STATIONS;t=queue.select(ALL_STATIONS,'shuffle',rejected)
   }
   save();
   if(!t){
-   stopPlayer(true);update('No playable tracks. Tap Play to retry.');return
+   stopPlayer(true);update('No playable '+noun+'. Tap Play to retry.');return
   }
   if(api.immersive?.()){stopPlayer();api.openOfficialRadio?.(youtubeURL(t.video_id));return}
   transportActive=true;showPlayer=true;trackEpoch++;playing=false;command=keepPaused?'pause':'play';sequence++;
@@ -95,6 +96,7 @@ export function createActivity(api){
    if(cmd==='reload'){stopPlayer();catalog=null;return load()}
    if(cmd==='soundcloud'){stopPlayer();return api.openSoundCloud?.()}
    if(cmd==='player-event')return playerEvent(value);
+   if(cmd==='local-videos'&&watch)return api.openLocalVideos?.();
    if(cmd==='stations'){update('');return}
    if(cmd==='station')return choose(value);
    if(cmd.startsWith('station:'))return choose(stationCards()[Number(cmd.slice(8))]?.id||ALL_STATIONS);
@@ -113,16 +115,16 @@ export function createActivity(api){
   radioView:()=>model(),
   radioDockView:()=>transportActive&&queue?model(true):null,
   draw({txt,btn,footer,ctx,zone,croppedText}){
-   txt('Radio',36,42,30,'#e7f8f6',700);
+   txt(label,36,42,30,'#e7f8f6',700);
    btn('module:radio-more',more?'−':'⋯',908,12,72,56);
    const cards=stationCards(),range=visibleShelfRange(scroll,cards.length),y=138;
-   if(!cards.length){txt(loading?'Loading stations…':message||'No stations yet',540,240,25,'#fff',650,'center');if(more&&!loading){btn('module:reload','Refresh',36,310,180,54);btn('module:soundcloud','SoundCloud',232,310,204,54)}return}
+   if(!cards.length){txt(loading?'Loading stations…':message||'No stations yet',540,240,25,'#fff',650,'center');if(more&&!loading){btn('module:reload','Refresh',36,310,180,54);btn(watch?'module:local-videos':'module:soundcloud',watch?'Local videos':'SoundCloud',232,310,204,54)}return}
    ctx.save();ctx.beginPath();ctx.rect(range.left,128,range.view,range.cardH+32);ctx.clip();
    for(let i=range.start;i<range.end;i++){
     const s=cards[i],x=range.left+i*range.stride-scroll;
     ctx.fillStyle=s.color+'aa';ctx.strokeStyle=s.id===highlighted?'#a9efe0':'#647d8855';ctx.lineWidth=s.id===highlighted?4:2;
     ctx.beginPath();ctx.roundRect(x,y,range.cardW,range.cardH,16);ctx.fill();ctx.stroke();
-    txt('♫',x+range.cardW/2,y+64,48,'#f5ffff',700,'center');
+    txt(watch?'▶':'♫',x+range.cardW/2,y+64,48,'#f5ffff',700,'center');
     croppedText(s.name,x+12,y+147,range.cardW-24,19,'#fff',700);
     txt(s.available+' linked',x+range.cardW/2,y+198,16,'#e7f8f6',600,'center');
     const left=Math.max(range.left,x),right=Math.min(range.left+range.view,x+range.cardW);
@@ -133,7 +135,7 @@ export function createActivity(api){
    if(scroll<Math.max(0,cards.length*range.stride-range.gap-range.view))btn('module:shelf-right','›',1044,210,28,48);
    if(more){
     if(highlighted!==ALL_STATIONS)btn('module:'+(queue?.mode==='original'?'shuffle':'original'),queue?.mode==='original'?'Shuffle':'Original order',36,405,208,51);
-    btn('module:soundcloud','SoundCloud',260,405,204,51);btn('module:reload','Refresh',480,405,154,51);
+    btn(watch?'module:local-videos':'module:soundcloud',watch?'Local videos':'SoundCloud',260,405,204,51);btn('module:reload','Refresh',480,405,154,51);
    }
    if(message)footer(message)
   }

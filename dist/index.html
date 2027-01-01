@@ -4,7 +4,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0c202c"><meta name="description" content="A local-first programmable spatial browser.">
 <title>MegaDive | Homeworld</title>
-<link rel="stylesheet" href="style.css?v=26">
+<link rel="stylesheet" href="style.css?v=27">
 <link rel="manifest" href="manifest.webmanifest">
 </head>
 <body>
@@ -44,6 +44,8 @@
 <button id="phone-video-toggle" hidden type="button">Resume video</button>
 <section id="phone-media" hidden aria-label="Media library"></section>
 <section id="radio-view" hidden aria-label="Radio stations"></section>
+<section id="watch-view" hidden aria-label="Watch channels"></section>
+<button id="game-watch" type="button" hidden>Watch</button>
 <button id="retro-release" type="button" hidden>Return to world</button>
 <div id="retro-pad" hidden aria-label="Game controls">
   <div class="retro-side retro-left">
@@ -64,5 +66,5 @@
 </div>
 <input id="video-file" type="file" accept="video/*" hidden>
 <div id="fatal" hidden><h1>3D rendering unavailable</h1><p>Open MegaDive in a WebGL 2 capable browser, such as Quest Browser.</p></div>
-<script type="module" src="world.js?v=29"></script>
+<script type="module" src="world.js?v=30"></script>
 </body></html>

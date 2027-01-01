@@ -87,6 +87,13 @@ function validatedRadio(input){
  }
  return {schema_version:1,stations,tracks}
 }
+function handleWatch(request,env){
+ if(!radioOwnerAllowed(request,env))return failure('Private Watch catalog not authorized.',403);
+ if(request.method!=='GET'&&request.method!=='HEAD')return failure('Method not allowed.',405);
+ const chunks=[];for(let i=0;i<16;i++){const value=env['MEGADIVE_WATCH_CATALOG_'+i];if(typeof value!=='string'||!value)break;chunks.push(value)}
+ if(!chunks.length)return failure('Watch catalog not found.',404);
+ try{const catalog=validatedRadio(JSON.parse(chunks.join('')));return new Response(request.method==='HEAD'?null:JSON.stringify(catalog),{headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}})}catch{return failure('Watch catalog invalid.',503)}
+}
 async function handleRadio(request,env,path){
  const service=path==='/api/media/service/radio';
  if(service?!radioServiceAllowed(request,env):!radioOwnerAllowed(request,env))return failure('Private radio catalog not authorized.',403);
@@ -242,6 +249,7 @@ export async function readCover(system,name){
 }
 export async function handleMedia(request,env){
  const url=new URL(request.url),p=url.pathname;
+ if(p==='/api/media/watch')return handleWatch(request,env);
  if(p==='/api/media/radio'||p==='/api/media/service/radio')return handleRadio(request,env,p);
  if(request.method==='GET'&&p==='/api/media/cover')return readCover(url.searchParams.get('system')||core(url.searchParams.get('name')||'')||'',url.searchParams.get('name')||'');
  if(!env.BUCKET)return failure('Online library storage is not available.',503);

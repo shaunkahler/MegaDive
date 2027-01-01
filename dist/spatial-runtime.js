@@ -37,16 +37,16 @@ export function createSpatialRuntime(canvas,board,dockBoard){
   const beamMat=new THREE.MeshBasicMaterial({color:0xb1ffe9,toneMapped:false}),beamGeo=new THREE.CylinderGeometry(.003,.003,1,6),pointGeo=new THREE.SphereGeometry(.018,8,6);
   beamMat.transparent=true;beamMat.depthTest=false;beamMat.depthWrite=false;
   const beams=Array.from({length:2},()=>{const g=new THREE.Group(),beam=new THREE.Mesh(beamGeo,beamMat),point=new THREE.Mesh(pointGeo,beamMat);beam.renderOrder=102;point.renderOrder=103;g.add(beam,point);scene.add(g);g.visible=false;return {g,beam,point}});
-  // A single independent media surface: allocate GPU resources only when used.
-  let media=null;
-  function clearMedia(){if(!media)return;scene.remove(media.mesh);media.mesh.geometry.dispose();media.mesh.material.dispose();media.texture.dispose();media=null}
-  function setMedia(source,pose,kind){
-    clearMedia();const tex=kind==='video'?new THREE.VideoTexture(source):texture(source);
+  // Media slots have independent lifetimes; only allocate textures when used.
+  const mediaSlots=new Map();
+  function clearMedia(slot='default'){const media=mediaSlots.get(slot);if(!media)return;scene.remove(media.mesh);media.mesh.geometry.dispose();media.mesh.material.dispose();media.texture.dispose();mediaSlots.delete(slot)}
+  function setMedia(source,pose,kind,slot='default'){
+    clearMedia(slot);const tex=kind==='video'?new THREE.VideoTexture(source):texture(source);
     tex.colorSpace=THREE.SRGBColorSpace;tex.minFilter=tex.magFilter=THREE.LinearFilter;tex.generateMipmaps=false;
     const mesh=new THREE.Mesh(new THREE.PlaneGeometry(1,1),new THREE.MeshBasicMaterial({map:tex,toneMapped:false}));
-    scene.add(mesh);media={mesh,texture:tex,kind,pose};placeMedia(pose);
+    scene.add(mesh);mediaSlots.set(slot,{mesh,texture:tex,kind,pose});placeMedia(pose,slot);
   }
-  function placeMedia(p){if(!media)return;media.pose={...p};media.mesh.position.set(p.x,p.y,p.z);media.mesh.rotation.y=p.yaw;media.mesh.scale.set(p.w,p.h,1);media.mesh.visible=p.visible}
+  function placeMedia(p,slot='default'){const media=mediaSlots.get(slot);if(!media)return;media.pose={...p};media.mesh.position.set(p.x,p.y,p.z);media.mesh.rotation.y=p.yaw;media.mesh.scale.set(p.w,p.h,1);media.mesh.visible=p.visible}
   const a=new THREE.Vector3(),b=new THREE.Vector3(),up=new THREE.Vector3(0,1,0);
   return {
     switchWorld(id){cue.visible=false;if(world){scene.remove(world.group);disposeWorld(world)}world=makeWorld(id);scene.add(world.group);scene.background=new THREE.Color(world.background);scene.fog=new THREE.Fog(world.fog,35,130);authored.clear();objects=[];rebuildPhysics();return world},
@@ -63,7 +63,7 @@ export function createSpatialRuntime(canvas,board,dockBoard){
       panel.position.set(p.x,p.y,p.z);panel.rotation.y=p.yaw;screen.scale.set(p.w,p.h,1);
       tabs.scale.set(p.w,DOCK_HEIGHT,1);tabs.position.y=-p.h/2-DOCK_GAP-DOCK_HEIGHT/2;
     },
-    setMedia,placeMedia,clearMedia,markMediaDirty(){if(media?.kind!=='video'&&media)media.texture.needsUpdate=true},
+    setMedia,placeMedia,clearMedia,markMediaDirty(slot='default'){const media=mediaSlots.get(slot);if(media?.kind!=='video'&&media)media.texture.needsUpdate=true},
     markBoardDirty(){surface.needsUpdate=true},markDockDirty(){dock.needsUpdate=true},
     setSimulationFrozen(frozen){
       if(simulationFrozen===!!frozen)return;
@@ -83,7 +83,7 @@ export function createSpatialRuntime(canvas,board,dockBoard){
         camera.position.set(0,1.68,0);camera.rotation.set(player.pitch,0,0);
         if(viewOffset){camera.fov=viewOffset.fov||flatVerticalFov(w,h);camera.setViewOffset(w,h,viewOffset.x,viewOffset.y,w,h)}
       }
-      beams.forEach(({g,beam,point},i)=>{const r=rays[i];g.visible=!!r;if(!r)return;const candidates=[panelRayHit(panelPose||{},r),panelRayHit(media?.pose||{},r),authored.hit(r,5),hitFurniture(world,r)].filter(Boolean).sort((a,b)=>a.t-b.t),length=candidates[0]?.t??3.5;a.fromArray(r.o);b.fromArray(r.d);beam.position.copy(a).addScaledVector(b,length/2);beam.quaternion.setFromUnitVectors(up,b);beam.scale.y=length;point.position.copy(a).addScaledVector(b,length)});
+      beams.forEach(({g,beam,point},i)=>{const r=rays[i];g.visible=!!r;if(!r)return;const candidates=[panelRayHit(panelPose||{},r),...[...mediaSlots.values()].map(m=>panelRayHit(m.pose||{},r)),authored.hit(r,5),hitFurniture(world,r)].filter(Boolean).sort((a,b)=>a.t-b.t),length=candidates[0]?.t??3.5;a.fromArray(r.o);b.fromArray(r.d);beam.position.copy(a).addScaledVector(b,length/2);beam.quaternion.setFromUnitVectors(up,b);beam.scale.y=length;point.position.copy(a).addScaledVector(b,length)});
       try{renderer.render(scene,camera)}finally{if(!isXR&&viewOffset){camera.fov=flatVerticalFov(width,height);camera.clearViewOffset()}}
       if(lastTime>0&&time>lastTime){const fps=1000/(time-lastTime);metrics.fps=metrics.fps?metrics.fps*.93+fps*.07:fps}
       lastTime=time;metrics.drawCalls=renderer.info.render.calls;metrics.triangles=renderer.info.render.triangles;metrics.objects=objects.length;

@@ -505,7 +505,7 @@ test('game capture aligns the selected TV to the safe picture while preserving t
  $('radio-view').getBoundingClientRect=()=>({left:157,top:26,width:200,height:242});
  globalThis.view=null;globalThis.drawsForGame=0;runtime.render=(...a)=>{view=a;drawsForGame++};globalThis.before=JSON.stringify(player);
  gameInput.capture('md.retro',()=>{});`);
- assert.equal(w.run('tvAnchor.id'),'tv');
+ assert.equal(w.run('gameAnchor.id'),'tv');
  assert.equal(w.run('JSON.stringify(player)'),w.run('before'));
  assert.equal(w.run('view[0].x'),-.11);
  assert(Math.abs(w.run('view[0].y')+1.68-1.26)<1e-6);
@@ -513,4 +513,15 @@ test('game capture aligns the selected TV to the safe picture while preserving t
  assert(w.run('flatGameRect.top>=268&&flatGameRect.top+flatGameRect.height<432'));
  w.run('frameLoop(1016,null);frameLoop(1032,null)');assert.equal(w.run('drawsForGame'),1);
  w.run('gameInput.release()');assert.equal(w.run('JSON.stringify(player)'),w.run('before'));
+});
+
+test('Watch opens its own module while game controls remain captured and Radio stays parked',()=>{
+ const w=world(false);
+ w.run(`globalThis.watchEvents=[];globalThis.radioState={current:{id:'song'},playing:true,trackEpoch:7};globalThis.radioCalls=[];
+ modules.entries.set('md.radio',{foreground:false,module:{radioDockView:()=>radioState,transport:()=>null,backgroundAction:cmd=>radioCalls.push(cmd)}});
+ modules.entries.set('md.watch',{foreground:false,module:{focus:()=>watchEvents.push('focus'),park:()=>watchEvents.push('park'),radioView:()=>({stations:[]}),radioDockView:()=>null,draw(){}}});
+ hidePanel();gameInput.capture('md.retro',()=>{});$('game-watch').fire('click');`);
+ assert.equal(w.run('gameInput.owner'),'md.retro');assert.equal(w.run('watchOverlay'),true);assert(w.run('modules.get("md.watch").foreground'));
+ w.run('closeWatchShelf()');assert.equal(w.run('gameInput.owner'),'md.retro');assert.equal(w.run('watchOverlay'),false);assert.deepEqual(w.run('Array.from(watchEvents)').join(','),'focus,park');assert.equal(w.run('radioCalls.length'),0);
+ w.run('gameInput.release();clickBoard("wheel-action:watch")');assert.equal(w.run('activities.active().app.id'),'md.watch');
 });
