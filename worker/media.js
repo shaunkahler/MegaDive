@@ -37,10 +37,14 @@ function publicGame(o){const m=o.customMetadata||{};return {id:o.key.slice(prefi
 function publicVideo(o){const m=o.customMetadata||{};return {id:'v/'+o.key.slice(videoPrefix.length),name:m.name||'Video',size:videoSize(o),system:'Video',etag:o.etag,kind:'video'}}
 function safeOrigin(request,url){return request.headers.get('Origin')===url.origin&&request.headers.get('X-MegaDive-Library')==='1'}
 function serviceUploadAllowed(request,env){
- const expected=env.MEGADIVE_SERVICE_UPLOAD_KEY, supplied=request.headers.get('X-MegaDive-Upload-Key');
- if(typeof expected!=='string'||expected.length<32||typeof supplied!=='string'||supplied.length!==expected.length||request.headers.has('Origin')||request.headers.has('Cookie')||request.headers.has('oai-authenticated-user-id'))return false;
- let mismatch=0;for(let i=0;i<expected.length;i++)mismatch|=expected.charCodeAt(i)^supplied.charCodeAt(i);
- return mismatch===0;
+ const supplied=request.headers.get('X-MegaDive-Upload-Key');
+ if(typeof supplied!=='string'||request.headers.has('Origin')||request.headers.has('Cookie')||request.headers.has('oai-authenticated-user-id'))return false;
+ // Independently rotatable gateway key; the prior import credential stays valid.
+ return [env.MEGADIVE_SERVICE_UPLOAD_KEY,env.MEGADIVE_GATEWAY_UPLOAD_KEY].some(expected=>{
+  if(typeof expected!=='string'||expected.length<32||supplied.length!==expected.length)return false;
+  let mismatch=0;for(let i=0;i<expected.length;i++)mismatch|=expected.charCodeAt(i)^supplied.charCodeAt(i);
+  return mismatch===0;
+ });
 }
 async function collect(request,limit,label){
  const length=request.headers.get('Content-Length');
@@ -123,16 +127,22 @@ async function readVideo(bucket,id,request){
  const meta=await bucket.head(key);if(!meta)return failure('Item not found.',404);
  const parts=Number(meta.customMetadata?.parts||1),size=videoSize(meta),type=videoType(meta.customMetadata?.name);
  if(parts<=1)return objectResponse(bucket,key,request,meta.size||size,meta.etag,type);
- const range=parseRange(request.headers.get('Range'),size)||{start:0,end:size-1,length:size};
- if(range.unsatisfiable)return new Response(null,{status:416,headers:{'Content-Range':'bytes */'+size}});
+ const requestedRange=parseRange(request.headers.get('Range'),size);
+ if(requestedRange?.unsatisfiable)return new Response(null,{status:416,headers:{'Content-Range':'bytes */'+size}});
+ const range=requestedRange||{start:0,end:size-1,length:size};
+ const headers={'Content-Type':type,'Accept-Ranges':'bytes','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','ETag':meta.etag||'','Content-Length':String(range.length)};
+ const status=requestedRange?206:200;
+ if(requestedRange)headers['Content-Range']='bytes '+range.start+'-'+range.end+'/'+size;
+ if(request.method==='HEAD')return new Response(null,{status,headers});
+ let offset=0,i=0;
  const stream=new ReadableStream({
-  async start(controller){
-   let offset=0;
-   for(let i=0;i<parts;i++){
-    const partKey=key+'/parts/'+String(i).padStart(4,'0');
+  async pull(controller){
+   while(i<parts&&offset<=range.end){
+    const partKey=key+'/parts/'+String(i++).padStart(4,'0');
     const info=await bucket.head(partKey);
     if(!info){controller.error(Error('Video part missing'));return}
     const partStart=offset,partEnd=offset+info.size-1;
+    offset+=info.size;
     if(partEnd>=range.start&&partStart<=range.end){
      const from=Math.max(0,range.start-partStart),to=Math.min(info.size,range.end-partStart+1);
      const part=await bucket.get(partKey,{range:{offset:from,length:to-from}});
@@ -140,17 +150,14 @@ async function readVideo(bucket,id,request){
      let bytes=await bodyBytes(part.body);
      if(bytes.byteLength===info.size)bytes=bytes.subarray(from,to);
      controller.enqueue(bytes);
+     if(offset>range.end||i>=parts)controller.close();
+     return;
     }
-    offset+=info.size;
-    if(offset>range.end)break;
    }
    controller.close();
   }
  });
- const headers={'Content-Type':type,'Accept-Ranges':'bytes','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Content-Length':String(range.length)};
- if(request.method==='HEAD')return new Response(null,{status:request.headers.get('Range')?206:200,headers:request.headers.get('Range')?{...headers,'Content-Range':'bytes '+range.start+'-'+range.end+'/'+size}:headers});
- if(request.headers.get('Range')){headers['Content-Range']='bytes '+range.start+'-'+range.end+'/'+size;return new Response(stream,{status:206,headers})}
- return new Response(stream,{headers});
+ return new Response(stream,{status,headers});
 }
 async function readCover(system,name){
  const folders={NES:'Nintendo - Nintendo Entertainment System',SNES:'Nintendo - Super Nintendo Entertainment System','Game Boy':'Nintendo - Game Boy','Game Boy Color':'Nintendo - Game Boy Color','Game Boy Advance':'Nintendo - Game Boy Advance',Genesis:'Sega - Mega Drive - Genesis'};
@@ -218,7 +225,9 @@ export async function handleMedia(request,env){
   if(request.method==='PUT'&&!finish){
    const offset=Number(url.searchParams.get('offset'));
    if(offset!==meta.received)return failure('Upload offset mismatch.',409);
-   let bytes;try{bytes=await collect(request,CHUNK+1024,'Chunk is too large.')}catch(e){return failure(e.message,413)}
+   const remaining=meta.size-meta.received;
+   if(remaining<=0)return failure('Upload is already complete.',409);
+   let bytes;try{bytes=await collect(request,Math.min(CHUNK,remaining),'Chunk exceeds the remaining upload size or 8 MiB.')}catch(e){return failure(e.message,413)}
    await b.put(uploadPrefix+id+'/parts/'+String(meta.parts).padStart(4,'0'),bytes,{customMetadata:{name:meta.name}});
    meta.received+=bytes.byteLength;meta.parts++;
    await b.put(uploadPrefix+id,new TextEncoder().encode(JSON.stringify(meta)),{customMetadata:{name:meta.name}});

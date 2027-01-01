@@ -71,3 +71,12 @@ test('actual Three object layer supports selection, hits, and removal',()=>{
  layer.select(o.id);layer.hide(o.id);assert.equal(layer.hit({o:[0,1,3],d:[0,0,-1]},5),null);
  layer.show(o.id);layer.clear();
 });
+
+test('resuming authored world animation resets the simulation clock',()=>{
+ const scene=new THREE.Scene(),layer=createObjectLayer(scene),o=createObject('box',[0,1,0]);o.spin=true;
+ layer.install([o],()=>null);layer.update(1000);layer.update(1020);
+ const before=layer.get(o.id).rotation.y;assert(before>0);
+ layer.resetClock();layer.update(100000);assert.equal(layer.get(o.id).rotation.y,before);
+ layer.update(100020);assert(layer.get(o.id).rotation.y>before);
+ layer.clear();
+});

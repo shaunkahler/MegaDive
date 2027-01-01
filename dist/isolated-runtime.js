@@ -11,5 +11,6 @@ export function createIsolatedRuntime(path,onMessage,doc=document,win=window){
  win.addEventListener('message',receive);frame.src=path;doc.body.appendChild(frame);
  return {send(type,data={},transfer=[]){if(!closed)frame.contentWindow?.postMessage({protocol:'md-module-v1',type,...data},'*',transfer)},
  close(){if(closed)return;closed=true;win.removeEventListener('message',receive);frame.remove()},
- show(visible){frame.classList.toggle('module-frame-visible',!!visible)},frame}
+ show(visible){frame.classList.toggle('module-frame-visible',!!visible)},
+ presentGame(visible){if(closed)return false;frame.classList.toggle('module-frame-phone-game',!!visible);return !!visible},frame}
 }

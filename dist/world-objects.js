@@ -49,5 +49,5 @@ export function createObjectLayer(scene){
   for(const [id,o] of specs){if(o.spin&&!o.dynamic&&!removed.has(id))nodes.get(id).rotation.y+=dt*.7}
   helper?.update();
  }
- return {install,clear,hit,select,transform,update,hide:id=>{removed.add(id);if(nodes.has(id))nodes.get(id).visible=false},show:id=>{removed.delete(id);if(nodes.has(id))nodes.get(id).visible=true},get:id=>nodes.get(id),toggleSpin:id=>{const o=specs.get(id);if(o)specs.set(id,{...o,spin:!o.spin})}};
+ return {install,clear,hit,select,transform,update,resetClock(){last=0},hide:id=>{removed.add(id);if(nodes.has(id))nodes.get(id).visible=false},show:id=>{removed.delete(id);if(nodes.has(id))nodes.get(id).visible=true},get:id=>nodes.get(id),toggleSpin:id=>{const o=specs.get(id);if(o)specs.set(id,{...o,spin:!o.spin})}};
 }

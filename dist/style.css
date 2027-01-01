@@ -81,3 +81,58 @@ body.game-focus #hud .touch,body.game-focus #hud .lower,body.game-focus #hud .hi
 
 /* While seated, there is no walk control or persistent seat panel. */
 .seated #joystick{visibility:hidden}
+
+/* Only the non-immersive phone view uses a real touch scroller. Keep the
+   world canvas, joystick and gamepad touch-action:none independently. */
+body{touch-action:auto}
+#phone-media{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:5;
+ width:min(94vw,780px);max-height:calc(100dvh - 110px);overflow:auto;overscroll-behavior:contain;
+ padding:clamp(12px,3vw,20px);border-radius:18px;background:#10263a;color:#f3fffc;touch-action:auto;
+ box-shadow:0 8px 30px #07192766}
+#phone-media[hidden],#phone-media [hidden],.immersive #phone-media{display:none!important}
+.phone-media-head,.phone-media-tools,.phone-game-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.phone-media-head{justify-content:space-between;margin-bottom:12px}
+.phone-media-head h2{font-size:clamp(19px,5vw,26px);margin:0;overflow-wrap:anywhere;flex:1;min-width:0;line-height:1.2}
+#phone-media button{min-height:44px;min-width:44px;padding:8px 13px;touch-action:manipulation}
+#phone-media .phone-accent{color:#10263a;background:#a9efe0;border-color:#a9efe0}
+.phone-cover-track{display:flex;gap:12px;overflow-x:auto;overflow-y:hidden;touch-action:pan-x;
+ scroll-snap-type:x proximity;overscroll-behavior-x:contain;scrollbar-width:thin;padding:4px 3px 12px}
+#phone-media .phone-cover{position:relative;display:flex;flex-direction:column;align-items:stretch;flex:0 0 clamp(138px,42vw,190px);gap:5px;
+ scroll-snap-align:start;min-width:0;text-align:left;border-radius:12px;padding:8px;color:#e7f8f6;background:#1a3344;touch-action:pan-x;box-shadow:none}
+#phone-media .phone-cover:active{transform:none}
+#phone-media .phone-cover.phone-selected{border-color:#a9efe0}
+.phone-cover-art,.phone-cover-fallback{width:100%;height:clamp(105px,35vw,154px);border-radius:7px;object-fit:contain;touch-action:pan-x;background:#081b2b}
+.phone-cover-fallback{display:grid;place-items:center;font-size:15px;line-height:1.2;text-align:center;padding:8px;color:#a9efe0}
+.phone-cover-name{font-size:14px;font-weight:700;line-height:1.25;overflow-wrap:anywhere}
+.phone-cover-system{font-size:12px;color:#b6d2d0}
+.phone-cover-progress{width:100%;height:8px;accent-color:#a9efe0}
+.phone-media-status{font-size:14px;color:#cce5e2;line-height:1.35;margin:8px 0 0;overflow-wrap:anywhere}
+.phone-media-status:empty{display:none}
+.phone-game-frame{width:100%;height:auto;max-height:44dvh;object-fit:contain;image-rendering:pixelated;background:#081b2b;border-radius:8px}
+.phone-game-actions{margin-top:10px}.phone-game-actions .phone-accent{flex:1}
+#phone-media.phone-playing{top:12px;transform:translateX(-50%);padding:0;background:none;box-shadow:none;max-height:calc(100dvh - 155px);overflow:hidden;pointer-events:none}
+.phone-playing .phone-game-frame{max-height:calc(100dvh - 158px);border-radius:0}
+@media(orientation:landscape) and (max-height:600px){
+ #phone-media{max-height:calc(100dvh - 32px);width:min(92vw,780px)}
+ .phone-cover-art,.phone-cover-fallback{height:clamp(90px,32dvh,146px)}
+ #phone-media.phone-playing{width:min(64vw,720px);top:8px;max-height:calc(100dvh - 76px)}
+ .phone-playing .phone-game-frame{max-height:calc(100dvh - 80px)}
+}
+
+#phone-video-toggle{position:fixed;top:max(66px,calc(env(safe-area-inset-top) + 56px));right:14px;z-index:4;touch-action:manipulation}
+#phone-video-toggle[hidden],.immersive #phone-video-toggle{display:none}
+
+
+/* Flat game presentation: the isolated emulator paints directly to the
+   browser compositor. Keep the world WebGL context alive but do not render it. */
+body.flat-retro-focus{background:#000}
+body.flat-retro-focus #world{visibility:hidden}
+.module-frame.module-frame-phone-game{
+ left:50%;top:max(8px,env(safe-area-inset-top));bottom:auto;
+ transform:translateX(-50%);width:min(100vw,calc(133.333dvh - 210px));
+ height:auto;aspect-ratio:4/3;opacity:1;z-index:5;pointer-events:none;
+ border:0;background:#000}
+body.immersive .module-frame-phone-game{opacity:0;z-index:-1}
+@media(orientation:landscape) and (max-height:600px){
+ .module-frame.module-frame-phone-game{width:min(64vw,calc(133.333dvh - 88px))}
+}

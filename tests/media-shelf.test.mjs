@@ -159,6 +159,7 @@ test('chunked video upload stores parts and range requests stream without a seco
  assert.equal(start.status,201);
  const {uploadId}=await start.json();
  assert.equal((await handleMedia(new Request(origin+'/api/media/uploads/'+uploadId+'?offset=0',{method:'PUT',headers,body:'hello-'}),{BUCKET:bucket})).status,200);
+ assert.equal((await handleMedia(new Request(origin+'/api/media/uploads/'+uploadId+'?offset=6',{method:'PUT',headers,body:'too-long'}),{BUCKET:bucket})).status,413);
  assert.equal((await handleMedia(new Request(origin+'/api/media/uploads/'+uploadId+'?offset=6',{method:'PUT',headers,body:'movie!'}),{BUCKET:bucket})).status,200);
  const finish=await handleMedia(new Request(origin+'/api/media/uploads/'+uploadId+'/finish',{method:'POST',headers}),{BUCKET:bucket});
  assert.equal(finish.status,201);
@@ -166,4 +167,12 @@ test('chunked video upload stores parts and range requests stream without a seco
  const ranged=await handleMedia(new Request(origin+'/api/media/items/'+encodeURIComponent(item.id),{headers:{Range:'bytes=6-11'}}),{BUCKET:bucket});
  assert.equal(ranged.status,206);
  assert.equal(await ranged.text(),'movie!');
+ const path=origin+'/api/media/items/'+encodeURIComponent(item.id);
+ const full=await handleMedia(new Request(path),{BUCKET:bucket});
+ assert.equal(await full.text(),'hello-movie!');
+ const head=await handleMedia(new Request(path,{method:'HEAD',headers:{Range:'bytes=2-8'}}),{BUCKET:bucket});
+ assert.equal(head.status,206);
+ assert.equal(head.headers.get('Content-Length'),'7');
+ assert.equal(await head.text(),'');
+ assert.equal((await handleMedia(new Request(path,{headers:{Range:'bytes=20-30'}}),{BUCKET:bucket})).status,416);
 });

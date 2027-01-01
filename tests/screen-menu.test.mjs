@@ -58,3 +58,34 @@ test('Games and Watch filter the shared shelf',async()=>{
  assert.equal(started.file.name,'Quest.nes');
  game.close();
 });
+
+test('spatial card hit zones dispatch through the same activity namespace as buttons',async()=>{
+ const {createActivityUI}=await import('../dist/activity-ui.js');
+ const {WorldCatalog}=await import('../dist/platform-core.js');
+ let cmd;const zones=[];
+ const ui=createActivityUI(new WorldCatalog(),{draw(){},summon(){},modules:{
+  has:id=>id==='md.retro',open(){},park(){},
+  draw(id,p){p.zone('module:shelf-item:3',20,120,200,230)},
+  immediate(id,c){cmd=c}
+ }});
+ ui.open('md.retro');
+ ui.draw('activity',{txt(){},button(){},roundRect(){},croppedText(){},ctx:{},zone:(...args)=>zones.push(args)});
+ assert.equal(zones[0][0],'act:module:shelf-item:3');
+ assert.equal(ui.action(zones[0][0]),true);
+ assert.equal(cmd,'shelf-item:3');
+});
+test('phone shelf launches by stable identity, reports startup, then capture and release',async()=>{
+ const store=createMemoryStore(),input=new InputRouter();let receive,started;
+ const item={id:'game\nphone.nes',name:'Phone.nes',kind:'game',size:4,cached:true};
+ await store.put(item,new File(['demo'],item.name));
+ const a=createActivity({owner:'md.retro',input,update(){},mediaStore:store,isolate(path,cb){
+  receive=cb;queueMicrotask(()=>cb({type:'hello'}));return{send(type,value){if(type==='init')started=value},close(){}}
+ }});
+ await a.action('library');
+ const snapshot=a.phoneMedia();assert.equal(snapshot.mode,'shelf');assert.equal(snapshot.items.length,1);
+ await a.action('shelf-id',snapshot.items[0].id);
+ assert.equal(started.file.name,'Phone.nes');assert.equal(a.phoneMedia().mode,'loading');
+ receive({type:'ready'});assert.equal(a.phoneMedia().mode,'ready');
+ a.action('capture');assert.equal(input.owner,'md.retro');assert.equal(a.phoneMedia().mode,'playing');
+ input.release();assert.equal(a.phoneMedia().mode,'ready');a.close();
+});

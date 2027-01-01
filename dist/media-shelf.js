@@ -76,7 +76,8 @@ export function drawShelf(state,paint){
    ctx.fillStyle='#071927cc';ctx.fillRect(x+8,y+150,range.cardW-16,18);
    ctx.fillStyle='#84efdb';ctx.fillRect(x+8,y+150,(range.cardW-16)*Math.max(0.08,state.progress||0),18);
   }
-  zone('module:shelf-item:'+i,x,y,range.cardW,range.cardH);
+  const hitX=Math.max(range.left,x),hitEnd=Math.min(range.left+range.view,x+range.cardW);
+  if(hitEnd>hitX)zone('module:shelf-item:'+i,hitX,y,hitEnd-hitX,range.cardH);
  }
  ctx.restore();
  if(state.scroll>0)btn('module:shelf-left','‹',8,210,28,48);

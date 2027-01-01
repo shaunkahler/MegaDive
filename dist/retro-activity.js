@@ -23,7 +23,7 @@ export async function gameStore(op,key,file){
  }finally{db.close()}
 }
 export function createActivity(api){
- let runtime=null,bitmap=null,file=null,core='',ready=false,playing=false,status='Select a cover to play.',timer=null,disposed=false,configuring=false,selectedControl='';
+ let runtime=null,bitmap=null,file=null,core='',ready=false,playing=false,direct=false,status='Select a cover to play.',timer=null,disposed=false,configuring=false,selectedControl='';
  const padName=id=>id===-1?'Off':Object.keys(PAD).find(k=>PAD[k]===id)||'Off';
  const setBinding=(key,id)=>{const current=api.controls.get();api.controls.set({...current,[key]:id});selectedControl='';update('Controller mapping saved.')};
  function drawControls({txt,btn,sub,footer}){
@@ -269,7 +269,16 @@ export function createActivity(api){
   return value.arrayBuffer().then(bytes=>{if(ready&&runtime===local)local.send('restore',{bytes},[bytes])})
  }
  function stopTimer(){clearTimeout(timer);timer=null}
- function release(){api.input.release(api.owner);playing=false;runtime?.send('mode',{playing:false})}
+ function setPlaying(next){
+  playing=next;
+  // A flat screen can present the emulator directly, regardless of pointer type.
+  // Immersive XR still needs its own tracked spatial game texture.
+  const flat=typeof api.immersive==='function'?!api.immersive():!!api.phoneLayout?.();
+  direct=!!(next&&flat&&runtime?.presentGame?.(true));
+  if(!direct)runtime?.presentGame?.(false);
+  runtime?.send('mode',{playing:next,direct});
+ }
+ function release(){if(!api.input.release(api.owner))setPlaying(false)}
  function destroy(){stopTimer();release();runtime?.close();runtime=null;bitmap?.close?.();bitmap=null;file=null;ready=false;core=''}
  function update(text){status=text;api.update()}
  function load(rom){
@@ -282,20 +291,29 @@ export function createActivity(api){
    if(m.type==='frame'){
     local.send('frameAck');
     const image=m.image;if(!image||typeof image.close!=='function'||image.width>640||image.height>480||image.width<1||image.height<1){image?.close?.();return}
+    if(direct){image.close();return}
     bitmap?.close?.();bitmap=image;api.update();return
    }
-   if(m.type==='error'){stopTimer();release();ready=false;runtime=null;local.close();bitmap?.close?.();bitmap=null;update('Emulator: '+String(m.message||'Unable to start').slice(0,160));void refreshShelf();return}
+   if(m.type==='error'){stopTimer();release();ready=false;runtime=null;local.close();bitmap?.close?.();bitmap=null;update('Emulator: '+String(m.message||'Unable to start').slice(0,160));void refreshShelf().then(()=>{shelf.error=status;api.update()});return}
    if(m.type==='state'&&m.bytes instanceof ArrayBuffer&&m.bytes.byteLength<=ROM_LIMIT){api.download(new Blob([m.bytes]),(rom.name||'game')+'.state');update('Save state exported.')}
   });
-  runtime=local;timer=setTimeout(()=>{if(runtime===local&&!ready){destroy();update('Core did not start. Check your connection and ROM, then retry.');void refreshShelf()}},90000);
+  runtime=local;api.update();timer=setTimeout(()=>{if(runtime===local&&!ready){destroy();update('Core did not start. Check your connection and ROM, then retry.');void refreshShelf().then(()=>{shelf.error=status;api.update()})}},90000);
  }
  function capture(){
   if(!ready)throw Error('Load a ROM first');
-  api.input.capture(api.owner,mask=>runtime?.send('input',{mask}),()=>{playing=false;status='Paused';runtime?.send('mode',{playing:false});api.update()});
-  playing=true;runtime?.send('mode',{playing:true});update('Right grip or Esc to pause.');
+  api.input.capture(api.owner,mask=>runtime?.send('input',{mask}),()=>{setPlaying(false);status='Paused';api.update()});
+  setPlaying(true);update('Right grip or Esc to pause.');
  }
  void refreshShelf();
  return {
+  phoneMedia(){
+   if(picker||configuring)return null;
+   const mode=playing?'playing':ready?'ready':runtime||bitmap?'loading':'shelf';
+   const items=shelfItems(shelf);
+   return {mode,direct,filter:shelf.filter,items,covers:shelf.covers,frame:bitmap,name:file?.name,
+    selectedId:items[shelf.selected]?.id,fetchingId:shelf.fetchingId,progress:shelf.progress,
+    message:mode!=='shelf'?status:shelf.error||shelf.message||(shelf.busy?'Loading library…':items.length?'':'Add a '+(shelf.filter==='video'?'video':'game')+'.')};
+  },
   shelfActive(){return !picker&&!configuring&&!ready&&!bitmap},
   shelfScroll(dx){nudgeShelf(shelf,dx);api.update()},
   shelfMove(delta){moveShelf(shelf,delta);api.update()},
@@ -318,6 +336,7 @@ export function createActivity(api){
    if(cmd==='shelf-cover')return openAdd(true);
    if(cmd==='shelf-left'){nudgeShelf(shelf,-220);api.update();return}
    if(cmd==='shelf-right'){nudgeShelf(shelf,220);api.update();return}
+   if(cmd==='shelf-id')return launchIndex(shelfItems(shelf).findIndex(item=>item.id===value));
    if(cmd.startsWith('shelf-item:'))return launchIndex(Number(cmd.slice(11)));
    if(cmd==='online-library'||cmd==='library'||cmd==='refresh-online')return refreshShelf();
    if(cmd.startsWith('online-entry:')||cmd.startsWith('saved:'))return launchIndex(Number(cmd.split(':')[1]));

@@ -12,7 +12,7 @@ export function createSpatialRuntime(canvas,board,dockBoard){
   scene.add(rig);rig.add(camera);camera.position.y=1.68;
   scene.add(new THREE.HemisphereLight(0xe8f7ff,0x7d886d,2.0));
   const sun=new THREE.DirectionalLight(0xffe5c4,2.1);sun.position.set(-15,30,12);scene.add(sun);
-  let world=null,panelPose=null,width=0,height=0,physics=null,physicsReady=false,objects=[],assetLoader=null,poses=[],lastTime=0,metrics={fps:0,drawCalls:0,triangles:0,objects:0,physics:'Starting'};
+  let world=null,panelPose=null,width=0,height=0,physics=null,physicsReady=false,objects=[],assetLoader=null,poses=[],lastTime=0,simulationFrozen=false,metrics={fps:0,drawCalls:0,triangles:0,objects:0,physics:'Starting'};
   const authored=createObjectLayer(scene);
   const rebuildPhysics=()=>{physics?.dispose();physics=null;if(physicsReady&&world){try{physics=new PhysicalWorld(world.blocks,objects);metrics.physics='Rapier'}catch(e){metrics.physics='Fallback';console.warn(e)}}};
   initializePhysics().then(ok=>{physicsReady=ok;metrics.physics=ok?'Rapier':'Fallback';rebuildPhysics()});
@@ -65,10 +65,17 @@ export function createSpatialRuntime(canvas,board,dockBoard){
     },
     setMedia,placeMedia,clearMedia,markMediaDirty(){if(media?.kind!=='video'&&media)media.texture.needsUpdate=true},
     markBoardDirty(){surface.needsUpdate=true},markDockDirty(){dock.needsUpdate=true},
+    setSimulationFrozen(frozen){
+      if(simulationFrozen===!!frozen)return;
+      simulationFrozen=!!frozen;authored.resetClock();lastTime=0;
+      if(simulationFrozen){metrics.fps=0;metrics.drawCalls=0;metrics.triangles=0}
+    },
     setLoop(fn){renderer.setAnimationLoop(fn)},
     async startXR(session,type,space){renderer.xr.setReferenceSpaceType(type);camera.position.set(0,0,0);camera.rotation.set(0,0,0);await renderer.xr.setSession(session);renderer.xr.setReferenceSpace(space)},
     render(player,baseHeight,isXR,rays=[],time=performance.now()){
-      authored.update(time,poses);toastMesh.visible=isXR&&!panel.visible&&performance.now()<toastUntil;
+      // Tracked XR eye poses and the game texture still render, but no authored
+      // object motion or per-frame physics-pose/helper work runs during capture.
+      if(!simulationFrozen)authored.update(time,poses);toastMesh.visible=isXR&&!panel.visible&&performance.now()<toastUntil;
       rig.position.set(player.x,(player.y||0)+(isXR?baseHeight:0),player.z);rig.rotation.y=player.yaw;
       if(!isXR){
         const w=canvas.clientWidth||1,h=canvas.clientHeight||1;

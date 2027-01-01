@@ -4,6 +4,8 @@ Read [PROJECT_STATE.md](PROJECT_STATE.md) first. It explains the architecture, r
 
 ## Ground rules
 
+- **!!! ALWAYS PUSH TO GITHUB FIRST !!!** The owner requires that hosted application source NEVER get ahead of `shaunkahler/MegaDive` on GitHub. Reconcile the latest authorized Site checkout with `main`, test, commit and push code-only changes, verify the remote commit/tree, then publish the corresponding source. Never leave finished work solely in a private Site or local checkout. Exclude private deployment identity, media, secrets, credentials and signing keys from the public repo; do not publish if the GitHub push fails.
+
 - **World first:** MegaDive is a spatial home, browser and runtime, not a conventional desktop. Keep the sightline open. Menus are sparse radial symbols, with invisible angular hit sectors; do not add translucent backing panels, permanent chrome or unnecessary explanatory text. World objects should also serve as interfaces.
 - Preserve the **right-stick-free Quest preset** and right grip's game-focus release. Do not assume a working right thumbstick or change controller behavior silently. Keep natural head tracking live when seated or gaming.
 - Prefer local operation and lazy-loading modules. Existing activity lifecycle, bounded resource allocation, exclusive game input, and safe native bridge are intentional. Do not run third-party code inside the privileged shell.

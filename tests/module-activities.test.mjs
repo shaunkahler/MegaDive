@@ -95,3 +95,34 @@ test('controller settings use actual shared binding config; presets and remap st
  game.action('remap:rightRest');zones.length=0;game.draw(surface);assert(zones.some(z=>z.id==='module:bind:12'));assert(zones.some(z=>z.id==='module:bind:-1'));
  game.action('bind:12');assert.equal(bindings.rightRest,PAD.L2);game.action('controls-done')
 });
+
+test('flat game presents the existing isolated frame and returns to the same paused runtime',async()=>{
+ const input=new InputRouter(),messages=[],visibility=[];let recv,loads=0,closed=0;
+ const game=retro({owner:'md.retro',input,immersive:()=>false,phoneLayout:()=>false,update(){},isolate(path,cb){
+  loads++;recv=cb;return{send:(...args)=>messages.push(args),presentGame:show=>{visibility.push(show);return show},close(){closed++}}
+ }});
+ game.action('rom',{name:'test.md',size:12});recv({type:'hello'});recv({type:'ready'});
+ game.action('capture');
+ assert.equal(game.phoneMedia().direct,true);
+ assert.equal(visibility.at(-1),true);
+ assert.deepEqual(messages.at(-1),['mode',{playing:true,direct:true}]);
+ input.sample(0,true);input.sample(16,false);
+ assert.deepEqual(messages.at(-1),['input',{mask:16}]);
+ input.release();
+ assert.equal(game.phoneMedia().mode,'ready');assert.equal(game.phoneMedia().direct,false);
+ assert.equal(visibility.at(-1),false);
+ assert.deepEqual(messages.at(-1),['mode',{playing:false,direct:false}]);
+ game.action('capture');assert.equal(loads,1);assert.equal(closed,0);
+ game.close();assert.equal(closed,1)
+});
+
+test('immersive emulation keeps spatial frames instead of presenting the flat iframe',()=>{
+ const input=new InputRouter(),messages=[],visibility=[];let recv;
+ const game=retro({owner:'md.retro',input,immersive:()=>true,phoneLayout:()=>false,update(){},isolate(path,cb){
+  recv=cb;return {send:(...args)=>messages.push(args),presentGame:show=>{visibility.push(show);return show},close(){}}
+ }});
+ game.action('rom',{name:'test.md',size:12});recv({type:'hello'});recv({type:'ready'});
+ game.action('capture');assert.equal(game.phoneMedia().direct,false);
+ assert(!visibility.includes(true));assert.deepEqual(messages.at(-1),['mode',{playing:true,direct:false}]);
+ game.close();
+});

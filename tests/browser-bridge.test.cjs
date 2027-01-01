@@ -19,7 +19,7 @@ function world(native,canWrite=true,wifiController=true,startMode='address'){
   const window={addEventListener:no,open:(...a)=>opens.push(a)};
   const context=vm.createContext({
     createSpatialRuntime:()=>({switchWorld:id=>({blocks:[],bounds:21,spawn:[0,6],title:id}),setPanel:no,markBoardDirty:no,markDockDirty:no,setLoop:no,render:no,loadObjects:no,selectObject:no,toast:no}),
-    ...require('../dist/radial-menu.js'),...require('../dist/lounge.js'),...core,...activityCore,...activityUI,...modules,...input,...isolated,...widget,createMediaScreen,createCreatorUI,AssetLibrary:class{},
+    ...require('../dist/radial-menu.js'),...require('../dist/lounge.js'),...core,...activityCore,...activityUI,...modules,...input,...isolated,...widget,createMediaScreen,createPhoneMedia:()=>({render:()=>false,hide:no}),createCreatorUI,AssetLibrary:class{},
     panelRayHit:()=>null,summonPose:(head,yaw,d)=>({x:head[0]-Math.sin(yaw)*d,y:head[1],z:head[2]-Math.cos(yaw)*d,yaw,visible:true}),
     TurnController:class {reset(){} update(){return 0}},turnAroundHead:no,
     WORLDS:[{id:'coast',title:'The overlook',description:'Coast'},{id:'studio',title:'The studio',description:'Studio'}],
@@ -355,4 +355,29 @@ test('a fixed TV target opens the screen choices without moving the player',()=>
  const before=w.run('JSON.stringify(player)');assert.equal(w.run("selectRay({o:[0,1.25,6],d:[0,0,-1]})"),true);
  assert.equal(w.run('wheelKey'),'screen');assert.equal(w.run('tvAnchor.id'),'demo-tv');assert.equal(w.run('activities.active()'),null);assert.equal(w.run('JSON.stringify(player)'),before);
  assert.deepEqual(w.run('wheel.items.map(item=>item.label)'),['Music','Games','Watch']);
+});
+
+test('flat gameplay on touch and desktop skips world draw and screen copying with live input',()=>{
+ const w=world(false);
+ w.run("matchMedia=()=>({matches:true});globalThis.renderCount=0;globalThis.copyCount=0;globalThis.masks=[];runtime.render=()=>renderCount++;syncScreenSurface=()=>copyCount++;gameInput.capture('md.retro',v=>masks.push(v));last=1000");
+ w.run("frameLoop(1016,null);touchMask=16;frameLoop(1032,null)");
+ assert.equal(w.run('renderCount'),0);assert.equal(w.run('copyCount'),0);assert.equal(w.run('masks.at(-1)'),16);
+ w.run("touchMask=0;gameInput.release();frameLoop(1048,null)");
+ assert.equal(w.run('renderCount'),1);assert.equal(w.run('copyCount'),1);
+ w.run("matchMedia=()=>({matches:false});gameInput.capture('md.retro',()=>{});frameLoop(1064,null)");
+ assert.equal(w.run('renderCount'),1);assert.equal(w.run('copyCount'),1);
+ w.run('gameInput.release();frameLoop(1080,null)');
+ assert.equal(w.run('renderCount'),2);assert.equal(w.run('copyCount'),2);
+});
+
+test('XR game capture freezes simulation while rendering tracked frames and resumes on release',()=>{
+ const w=world(false);
+ w.run("globalThis.freezeEvents=[];globalThis.xrDraws=[];runtime.setSimulationFrozen=v=>freezeEvents.push(v);runtime.render=(p,h,xr)=>xrDraws.push(xr);gameInput.capture('md.retro',()=>{});session={inputSources:[]};refSpace={};last=1000");
+ const before=w.run('JSON.stringify(player)');
+ w.run("globalThis.xrFrame={getViewerPose:()=>({transform:{matrix:new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,1.7,0,1])}})};frameLoop(1016,xrFrame);frameLoop(1032,xrFrame)");
+ assert.equal(w.run('JSON.stringify(player)'),before);
+ assert.equal(w.run('xrDraws.length'),2);assert(w.run('xrDraws.every(Boolean)'));
+ assert.equal(w.run('headPose.position[1]').toFixed(1),'1.7');
+ assert.equal(w.run('freezeEvents.at(-1)'),true);
+ w.run('gameInput.release()');assert.equal(w.run('freezeEvents.at(-1)'),false);
 });

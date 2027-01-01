@@ -9,6 +9,7 @@ import {createCreatorUI} from './creator-ui.js';
 import {ACTIVITY_FORMAT} from './activity-core.js';
 import {createActivityUI,isActivityMode} from './activity-ui.js';
 import {createMediaScreen} from './media-screen.js';
+import {createPhoneMedia} from './phone-media.js';
 import {listOnline,readOnline,uploadOnline} from './library-client.js';
 import {ActivityModules} from './activity-modules.js';
 import {createIsolatedRuntime} from './isolated-runtime.js';
@@ -33,9 +34,14 @@ try{runtime=createSpatialRuntime(canvas,board,dockBoard)}catch(e){$('fatal').hid
 let worldId='coast';
 try{if(sessionStorage.getItem('megadive-world')==='studio')worldId='studio'}catch{}
 let activeWorld=runtime.switchWorld(worldId),blocks=activeWorld.blocks;
-let seated=null,tvAnchor=null,localViewer=null,needsSeatAnchor=false,screenMusic=false,gameCanvas=null,musicCanvas=null;
+let seated=null,tvAnchor=null,localViewer=null,needsSeatAnchor=false,screenMusic=false,gameCanvas=null,musicCanvas=null,lastGameFrame=null;
 const panel={x:0,y:1.68,z:2.9,w:3.72,h:2.232,yaw:0,visible:true};
 let wheelKey='home',wheelPage=0,wheel=null,wheelKeyboard=false;
+const phoneLayout=()=>!session&&matchMedia('(pointer: coarse)').matches;
+const phoneMedia=createPhoneMedia($('phone-media'),(cmd,value)=>{
+ if(cmd==='back'){activities.launcher();return}
+ try{Promise.resolve(modules.immediate('md.retro',cmd,value)).catch(e=>creatorMessage(e.message))}catch(e){creatorMessage(e.message)}
+});
 const radialKey=mode=>mode==='activities'?wheelKey:mode==='create'?'create':mode==='object'&&catalog.selected&&catalog.current.objects.some(o=>o.id===catalog.selected)?'object':null;
 const pointers=new PointerOwner();
 const pickWheel=(x,y)=>wheel&&wheelHit(wheel,x,y,hover);
@@ -171,6 +177,8 @@ const gameKeys=new Set(),heldKeys=new Set();let touchMask=0;
 const gameInput=new InputRouter(owner=>{
   keys.clear();gameKeys.clear();touchMask=0;releaseStick();turns.reset();faceState.clear();endGrab(true);pendingMovement={x:0,z:0};fallbackVY=0;flightBoost=false;
   document.body.classList.toggle('game-focus',!!owner);$('retro-pad').hidden=!owner||!!session;
+  document.body.classList.toggle('flat-retro-focus',owner==='md.retro'&&!session);
+  runtime.setSimulationFrozen?.(!!owner);
   if(owner){hover='';runtime.setFurnitureCue?.(null);$('platform-status').textContent=''}
   drawBoard()
 });
@@ -240,7 +248,7 @@ const deviceFiles=spatial?{
  }
 }:null;
 const modules=new ActivityModules({
- isolate:createIsolatedRuntime,soundcloud:createSoundCloudWidget,parkAudio:()=>{if(boardMode==='activity'&&activities.active()?.app.id==='md.soundcloud')hidePanel()},input:gameInput,immersive:()=>!!session,
+ isolate:createIsolatedRuntime,soundcloud:createSoundCloudWidget,parkAudio:()=>{if(boardMode==='activity'&&activities.active()?.app.id==='md.soundcloud')hidePanel()},input:gameInput,immersive:()=>!!session,phoneLayout,
  controls:{get:()=>({...gameBindings}),set:raw=>{const next=normalizeXRBindings(raw);if(!next)throw Error('Invalid controller mapping');if(gameInput.owner)throw Error('Release game controls before remapping');gameBindings=next;saveMotion()}},
  update:()=>{if(panel.visible&&boardMode==='activity')drawBoard()},
  edit:(key,label,value)=>beginEditor('activityField',{appId:activities.active().app.id,key,label,max:2000},value),
@@ -394,7 +402,7 @@ function navigateInWorld(raw){
   bridgeCommand('navigate',{url});pollBrowser();
 }
 async function pollBrowser(){
-  if(!spatial||(!browserMode()&&media.kind()!=='browser')||(!session&&document.hidden)||fetchingFrame)return;
+  if(!spatial||gameInput.owner==='md.retro'||(!browserMode()&&media.kind()!=='browser')||(!session&&document.hidden)||fetchingFrame)return;
   fetchingFrame=true;
   try{
     const now=performance.now();
@@ -431,6 +439,7 @@ function button(id,label,x,y,w,h,go=false){
 }
 function panelStyle(mode=boardMode){
   const radial=!!radialKey(mode);
+  if(!panel.visible)phoneMedia.hide();
   document.body.classList.toggle('wheel-open',radial&&panel.visible);
   document.body.classList.toggle('panel-open',panel.visible);
   const toggle=$('activities-button');if(toggle)toggle.textContent=panel.visible?(radial?'Close':'Menu'):'Menu';
@@ -451,6 +460,11 @@ function announceChoice(label=''){
 function drawBoard(){
   panelStyle();
   zones=[];frameRect=null;ctx.clearRect(0,0,1080,648);
+  const flatView=!session&&(phoneLayout()||gameInput.owner==='md.retro')&&panel.visible&&boardMode==='activity'&&activities?.active()?.app.id==='md.retro'
+    ?modules.get('md.retro')?.module?.phoneMedia?.():null;
+  const directFlatGame=!!(flatView?.mode==='playing'&&flatView.direct);
+  if(directFlatGame){phoneMedia.hide();wheel=null;hover='';return}
+  if(phoneMedia.render(flatView)){wheel=null;hover='';runtime.markBoardDirty();return}
   const key=panel.visible?radialKey(boardMode):null;
   if(!key)announceChoice();
   if(!panel.visible){wheel=null;return}
@@ -840,7 +854,8 @@ function presentCanvas(canvas,kind){
 }
 function syncScreenSurface(){
  const frame=modules.gameFrame?.('md.retro');
- if(frame){presentCanvas(paintGame(frame),'game');return}
+ if(frame){if(frame!==lastGameFrame||media.kind()!=='game'){lastGameFrame=frame;presentCanvas(paintGame(frame),'game')}return}
+ lastGameFrame=null;
  if(media.kind()==='game')media.stop();
  if(!screenMusic){if(media.kind()==='music')media.stop();return}
  const now=modules.nowPlaying?.('md.soundcloud');
@@ -958,6 +973,7 @@ for(const [name,index] of Object.entries({up:4,down:5,left:6,right:7,b:0,a:8,y:1
  for(const event of ['pointerup','pointercancel','lostpointercapture'])el.addEventListener(event,e=>{touchMask&=~(1<<index)})
 }
 $('retro-release').addEventListener('click',()=>gameInput.release());
+$('phone-video-toggle').addEventListener('click',()=>media.toggle());
 $('video-file').addEventListener('change',e=>{const file=e.target.files?.[0];if(file){activities.open('md.retro');void modules.action('md.retro','rom',file).catch(err=>creatorMessage(err.message))}e.target.value=''});
 $('activities-button').addEventListener('click',()=>{canvas.focus?.({preventScroll:true});if(panel.visible&&wheel)hidePanel();else activities.launcher()});
 $('jump-button').addEventListener('pointerdown',e=>{e.preventDefault();flightBoost=true;jumpPlayer()});$('jump-button').addEventListener('pointerup',()=>flightBoost=false);$('jump-button').addEventListener('pointercancel',()=>flightBoost=false);
@@ -972,15 +988,17 @@ canvas.addEventListener('pointerdown',e=>{
   if(drag||gameInput.owner||gameInput.returnGate)return;canvas.setPointerCapture(e.pointerId);
   const ray=desktopRay(e.clientX,e.clientY),hit=hitPanel(ray);
   if(wheel&&panel.visible){wheelKeyboard=false;mouseRay=[e.clientX,e.clientY];updateHover([ray]);drag={menu:true,id:e.pointerId};return}
+  const target=zone(hit),touch=e.pointerType==='touch'||e.pointerType==='pen';
   const grabbing=beginGrab(ray,'mouse');
-  drag={grabbing,id:e.pointerId,x:e.clientX,y:e.clientY,d:0,dy:0,web:zone(hit)?.id==='surface',hit};
+  drag={grabbing,id:e.pointerId,x:e.clientX,y:e.clientY,startX:e.clientX,startY:e.clientY,d:0,dy:0,
+   touch,ui:touch&&!!hit&&!grabbing,mode:boardMode,target:target?.id,web:target?.id==='surface',hit};
 });
 canvas.addEventListener('pointermove',e=>{
   if(e.pointerType==='mouse'){wheelKeyboard=false;mouseRay=[e.clientX,e.clientY]}
   if(!drag||drag.id!==e.pointerId)return;
   if(drag.menu){mouseRay=[e.clientX,e.clientY];updateHover([desktopRay(...mouseRay)]);return}
-  let dx=e.clientX-drag.x,dy=e.clientY-drag.y;drag.d+=Math.abs(dx)+Math.abs(dy);drag.dy+=dy;drag.x=e.clientX;drag.y=e.clientY;if(drag.grabbing){updateGrab(new Map([['mouse',desktopRay(e.clientX,e.clientY)]]));return}if(drag.web)return;
-  if(drag.d>6&&!gameInput.owner){if(wheel&&panel.visible)hidePanel();leaveFocus();player.yaw-=dx*.003;player.pitch=clamp(player.pitch-dy*.003,-1.15,1.15)}
+  let dx=e.clientX-drag.x,dy=e.clientY-drag.y;drag.d=drag.touch?Math.max(drag.d,Math.hypot(e.clientX-drag.startX,e.clientY-drag.startY)):drag.d+Math.abs(dx)+Math.abs(dy);drag.dy+=dy;drag.x=e.clientX;drag.y=e.clientY;if(drag.grabbing){updateGrab(new Map([['mouse',desktopRay(e.clientX,e.clientY)]]));return}if(drag.web||drag.ui)return;
+  if(drag.d>(drag.touch?12:6)&&!gameInput.owner){if(wheel&&panel.visible)hidePanel();leaveFocus();player.yaw-=dx*.003;player.pitch=clamp(player.pitch-dy*.003,-1.15,1.15)}
 });
 canvas.addEventListener('pointerup',e=>{
   if(drag&&drag.id===e.pointerId){
@@ -988,7 +1006,10 @@ canvas.addEventListener('pointerup',e=>{
       if(e.pointerType!=='mouse')mouseRay=null;
       if(wheel&&panel.visible)selectRay(desktopRay(e.clientX,e.clientY))
     }else if(drag.grabbing)endGrab();
-    else if(drag.d<=6)selectRay(desktopRay(e.clientX,e.clientY));
+    else if(drag.d<=(drag.touch?12:6)){
+     if(drag.ui&&drag.target&&panel.visible&&drag.mode===boardMode&&zones.some(z=>z.id===drag.target))clickBoard(drag.target,drag.hit);
+     else selectRay(desktopRay(e.clientX,e.clientY))
+    }
     else if(drag.web&&frameRect)bridgeCommand('scroll',{dy:Math.round(clamp(-drag.dy*2,-600,600)),x:clamp((drag.hit.x-frameRect.x)/frameRect.w,0,1),y:clamp((drag.hit.y-frameRect.y)/frameRect.h,0,1)});
     drag=null
   }
@@ -997,7 +1018,7 @@ canvas.addEventListener('wheel',e=>{
   if(panel.visible&&boardMode==='activity'&&activities?.active()?.app.id==='md.retro'&&modules.shelfActive?.('md.retro')){e.preventDefault();modules.shelfScroll('md.retro',e.deltaX||e.deltaY);return}
   const h=hitPanel(desktopRay(e.clientX,e.clientY));if(zone(h)?.id==='surface'&&frameRect){e.preventDefault();bridgeCommand('scroll',{dy:Math.round(clamp(e.deltaY,-600,600)),x:clamp((h.x-frameRect.x)/frameRect.w,0,1),y:clamp((h.y-frameRect.y)/frameRect.h,0,1)})}
 },{passive:false});
-canvas.addEventListener('pointercancel',e=>{if(drag?.id===e.pointerId){endGrab(true);drag=null;mouseRay=null}});
+for(const event of ['pointercancel','lostpointercapture'])canvas.addEventListener(event,e=>{if(drag?.id===e.pointerId){endGrab(true);drag=null;mouseRay=null}});
 canvas.addEventListener('pointerleave',()=>{mouseRay=null});
 window.addEventListener('resize',()=>{if(focusPanel&&!session)summonPanel()});
 function desktopRay(x,y){const m=camera(player.x,1.68+(player.y||0),player.z,player.yaw,player.pitch),f=Math.tan(Math.PI/6),a=canvas.clientWidth/canvas.clientHeight;const xx=(x/canvas.clientWidth*2-1)*f*a,yy=(1-y/canvas.clientHeight*2)*f;return{o:pos(m),d:norm([m[0]*xx+m[4]*yy-m[8],m[1]*xx+m[5]*yy-m[9],m[2]*xx+m[6]*yy-m[10]])}}
@@ -1018,15 +1039,31 @@ function updateHover(rays){
  }else next=rays.map(r=>zone(hitPanel(r))).find(Boolean)?.id||'';
  if(next!==hover){hover=next;drawBoard()}
 }
+function syncPhoneVideo(){
+ const b=$('phone-video-toggle'),visible=phoneLayout()&&!panel.visible&&media.kind()==='video';
+ b.hidden=!visible;
+ if(visible){const label=media.status().paused?'Resume video':'Pause video';if(b.textContent!==label)b.textContent=label}
+}
+let lastGameMaintenance=-Infinity;
+function gameMaintenance(t){
+  // Keep logical background timers working without per-frame DOM/pose work.
+  if(t<lastGameMaintenance||t-lastGameMaintenance>=500){lastGameMaintenance=t;periodic(t)}
+}
 function frameLoop(t,frame){
-  const dt=last?Math.min(Math.max((t-last)/1000,0),.05):0;last=t;syncScreenSurface();
+  const dt=last?Math.min(Math.max((t-last)/1000,0),.05):0;last=t;
+  const retroGame=gameInput.owner==='md.retro',flatGame=retroGame&&!session;
+  // Non-immersive gameplay presents directly. Do not draw the 3D world,
+  // copy TV textures, run simulation, or refresh non-game UI every frame.
+  // Keep input polling at display cadence, and never suspend headset tracking.
+  if(flatGame)$('phone-video-toggle').hidden=true;
+  else{syncPhoneVideo();syncScreenSurface()}
   if(session&&frame){
     const pose=updateHead(frame);if(!pose)return;
     if(needsXRSummon){needsXRSummon=false;if(panel.visible)summonPanel()}
     const inputs=Array.from(session.inputSources),l=inputs.find(i=>i.handedness==='left'),r=inputs.find(i=>i.handedness==='right');
     const neutral=gameInput.owner?xrGameNeutral(l,r,gameBindings):xrWorldNeutral(l,r,turnMode);
     if(gameInput.owner||!gameInput.worldReady(neutral)){
-      runtime.setFurnitureCue?.(null);gameInput.sample(xrPad(l,r,gameBindings),neutral);runtime.render(player,baseHeight,true,[],t);periodic(t);return
+      gameInput.sample(xrPad(l,r,gameBindings),neutral);runtime.render(player,baseHeight,true,[],t);if(retroGame)gameMaintenance(t);else periodic(t);return
     }
     const [lx,ly]=getStick(l),[rx]=getStick(r);
     const lr=l&&rayFrom(frame,l),h=lr&&hitPanel(lr);
@@ -1052,7 +1089,8 @@ function frameLoop(t,frame){
   const desktopMask=keyboardPad(gameKeys)|standardPad(pad)|touchMask;
   const desktopNeutral=desktopMask===0&&heldKeys.size===0&&keys.size===0;
   if(gameInput.owner||!gameInput.worldReady(desktopNeutral)){
-    runtime.setFurnitureCue?.(null);gameInput.sample(desktopMask,desktopNeutral);runtime.render(player,0,false,[],t);periodic(t);return
+    gameInput.sample(desktopMask,desktopNeutral);
+    if(flatGame)gameMaintenance(t);else{runtime.render(player,0,false,[],t);periodic(t)}return
   }
   let x=clamp((keys.has('d')?1:0)-(keys.has('a')?1:0)+stickX,-1,1),y=clamp((keys.has('s')?1:0)-(keys.has('w')?1:0)+stickY,-1,1);
   if(!seated&&Math.hypot(x,y)>.18)leaveFocus();if(!grab)locomotion(x,y,player.yaw,dt,creator.state.mounted?walkSpeed*2.2:keys.has('shift')?walkSpeed*1.9:walkSpeed);flightBoost=!!(creator.state.equipped&&keys.has(' '));advancePlayer(dt);
@@ -1073,7 +1111,7 @@ async function enterVR(){
   try{
     if(!navigator.xr)throw Error('WebXR unavailable');started=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor','bounded-floor']});let type='local-floor';
     try{refSpace=await started.requestReferenceSpace(type);baseHeight=0}catch{type='local';refSpace=await started.requestReferenceSpace(type);baseHeight=1.65}
-    session=started;needsSeatAnchor=!!seated;
+    gameInput.release();session=started;phoneMedia.hide();needsSeatAnchor=!!seated;
     started.addEventListener('end',()=>{gameInput.release();session=null;refSpace=null;headPose=null;localViewer=null;needsSeatAnchor=false;if(seated)player=seatedPose(seated);last=0;hover='';endGrab(true);faceState.clear();document.body.classList.remove('immersive');if(panel.visible)summonPanel();storePose()});
     started.addEventListener('selectstart',e=>{if(gameInput.owner||gameInput.returnGate)return;const ray=rayFrom(e.frame,e.inputSource);if(wheel&&panel.visible){pointers.pressed=e.inputSource.handedness;if(ray)updateHover([ray])}grabSuppress.delete(e.inputSource.handedness);if(ray&&beginGrab(ray,e.inputSource.handedness))grabSuppress.set(e.inputSource.handedness,performance.now()+60000)});
     started.addEventListener('selectend',e=>{pointers.pressed=null;if(gameInput.owner||gameInput.returnGate)return;if(grab&&(grab.side===e.inputSource.handedness||grab.second===e.inputSource.handedness)){const sides=[grab.side,grab.second];endGrab();for(const side of sides)if(side)grabSuppress.set(side,performance.now()+250)}});

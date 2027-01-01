@@ -92,3 +92,14 @@ test('private service upload requires a dedicated upload key, never browser cred
  assert.equal((await service({'X-MegaDive-Upload-Key':key},'DELETE')).status,404);
  assert.equal(f.files.size,1);
 });
+
+test('gateway upload key is independently scoped and preserves existing imports',async()=>{
+ const f=fixture(),old='old-test-import-key-32-characters-minimum',gateway='gateway-test-key-32-characters-minimum';
+ const env={BUCKET:f.bucket,MEGADIVE_SERVICE_UPLOAD_KEY:old,MEGADIVE_GATEWAY_UPLOAD_KEY:gateway};
+ const req=(key,headers={})=>handleMedia(new Request(origin+'/api/media/service/games?name=fixture.nes',{method:'POST',body:'test',headers:{'X-MegaDive-Upload-Key':key,...headers}}),env);
+ assert.equal((await req('wrong')).status,403);
+ assert.equal((await req(gateway,{Origin:origin})).status,403);
+ assert.equal((await req(gateway)).status,201);
+ assert.equal((await (await req(old)).json()).duplicate,true);
+ assert.equal(f.files.size,1);
+});
