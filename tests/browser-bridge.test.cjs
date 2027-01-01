@@ -355,24 +355,29 @@ test('a fixed TV target opens the screen choices without moving the player',()=>
  const before=w.run('JSON.stringify(player)');assert.equal(w.run("selectRay({o:[0,1.25,6],d:[0,0,-1]})"),true);
  assert.equal(w.run('wheelKey'),'screen');assert.equal(w.run('tvAnchor.id'),'demo-tv');assert.equal(w.run('activities.active()'),null);assert.equal(w.run('JSON.stringify(player)'),before);
  assert.deepEqual(w.run('wheel.items.map(item=>item.label)'),['Music','Games','Watch']);
+ w.run(`hidePanel();activeWorld.seats=[{id:'demo-seat',label:'Couch',eye:[0,1.26,5],stand:[0,0,6],center:[0,.7,5],yaw:0,half:[.48,.38,.45],cue:[0,1.2,5]}];sitAt(activeWorld.seats[0]);hidePanel();`);
+ assert.equal(w.run("selectRay({o:[0,1.26,5],d:[0,0,-1]})"),true);
+ assert.equal(w.run('wheelKey'),'screen');assert.equal(w.run('tvAnchor.id'),'demo-tv');
+ assert.deepEqual(w.run('wheel.items.map(item=>item.label)'),['Music','Games','Watch']);
 });
 
 test('flat gameplay on touch and desktop skips world draw and screen copying with live input',()=>{
  const w=world(false);
  w.run("matchMedia=()=>({matches:true});globalThis.renderCount=0;globalThis.copyCount=0;globalThis.masks=[];runtime.render=()=>renderCount++;syncScreenSurface=()=>copyCount++;gameInput.capture('md.retro',v=>masks.push(v));last=1000");
+ assert.equal(w.run('renderCount'),1);
  w.run("frameLoop(1016,null);touchMask=16;frameLoop(1032,null)");
- assert.equal(w.run('renderCount'),0);assert.equal(w.run('copyCount'),0);assert.equal(w.run('masks.at(-1)'),16);
+ assert.equal(w.run('renderCount'),1);assert.equal(w.run('copyCount'),0);assert.equal(w.run('masks.at(-1)'),16);
  w.run("touchMask=0;gameInput.release();frameLoop(1048,null)");
- assert.equal(w.run('renderCount'),1);assert.equal(w.run('copyCount'),1);
+ assert.equal(w.run('renderCount'),2);assert.equal(w.run('copyCount'),1);
  w.run("matchMedia=()=>({matches:false});gameInput.capture('md.retro',()=>{});frameLoop(1064,null)");
- assert.equal(w.run('renderCount'),1);assert.equal(w.run('copyCount'),1);
+ assert.equal(w.run('renderCount'),3);assert.equal(w.run('copyCount'),1);
  w.run('gameInput.release();frameLoop(1080,null)');
- assert.equal(w.run('renderCount'),2);assert.equal(w.run('copyCount'),2);
+ assert.equal(w.run('renderCount'),4);assert.equal(w.run('copyCount'),2);
 });
 
 test('XR game capture freezes simulation while rendering tracked frames and resumes on release',()=>{
  const w=world(false);
- w.run("globalThis.freezeEvents=[];globalThis.xrDraws=[];runtime.setSimulationFrozen=v=>freezeEvents.push(v);runtime.render=(p,h,xr)=>xrDraws.push(xr);gameInput.capture('md.retro',()=>{});session={inputSources:[]};refSpace={};last=1000");
+ w.run("globalThis.freezeEvents=[];globalThis.xrDraws=[];runtime.setSimulationFrozen=v=>freezeEvents.push(v);runtime.render=(p,h,xr)=>xrDraws.push(xr);session={inputSources:[]};refSpace={};gameInput.capture('md.retro',()=>{});last=1000");
  const before=w.run('JSON.stringify(player)');
  w.run("globalThis.xrFrame={getViewerPose:()=>({transform:{matrix:new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,1.7,0,1])}})};frameLoop(1016,xrFrame);frameLoop(1032,xrFrame)");
  assert.equal(w.run('JSON.stringify(player)'),before);
