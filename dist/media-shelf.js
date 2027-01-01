@@ -1,47 +1,53 @@
 import {clampShelfScroll,coverProxyPath,fallbackLabel,hitShelfCard,mergeLibrary,scrollShelf,shelfMetrics,visibleShelfRange} from './media-catalog.js';
 
 export function createShelfState(){
- return {items:[],filter:'',scroll:0,selected:0,busy:false,message:'',error:'',progress:null,fetchingId:'',more:false,covers:new Map()};
+ return {items:[],filter:'',query:'',system:'',page:0,folderLabel:'Link game folder',scroll:0,selected:0,busy:false,message:'',error:'',progress:null,fetchingId:'',more:false,covers:new Map()};
 }
 
-export function shelfItems(state){
- return state.filter?state.items.filter(item=>item.kind===state.filter):state.items;
+export const PAGE_SIZE=18;
+export function filteredItems(state){
+ const query=(state.query||'').trim().toLowerCase();
+ return state.items.filter(item=>(!state.filter||item.kind===state.filter)&&(!state.system||item.system===state.system)&&(!query||(item.title+' '+item.system+' '+(item.folderPath||'')).toLowerCase().includes(query)));
 }
-
+export function shelfItems(state){return filteredItems(state).slice(state.page*PAGE_SIZE,(state.page+1)*PAGE_SIZE)}
+export function shelfInfo(state){
+ const count=filteredItems(state).length;
+ return {count,page:state.page,pages:Math.max(1,Math.ceil(count/PAGE_SIZE)),query:state.query,system:state.system,systems:[...new Set(state.items.filter(i=>!state.filter||i.kind===state.filter).map(i=>i.system))].sort(),compact:state.items.length>48,folderLabel:state.folderLabel,linked:state.linked};
+}
+export function setShelfPage(state,page){
+ state.page=Math.min(shelfInfo(state).pages-1,Math.max(0,Number(page)||0));state.scroll=0;state.selected=0;
+}
 export function setShelfFilter(state,filter){
- state.filter=filter==='game'||filter==='video'?filter:'';
- state.scroll=0;state.selected=0;state.more=false;
+ state.filter=filter==='game'||filter==='video'?filter:'';state.query='';state.system='';
+ setShelfPage(state,0);state.more=false;
  return shelfItems(state);
 }
-
 export function setShelfItems(state,localItems,onlineItems,androidItems){
  const selectedId=shelfItems(state)[state.selected]?.id;
  state.items=mergeLibrary(localItems,onlineItems,androidItems);
- const view=shelfItems(state);
- state.scroll=clampShelfScroll(state.scroll,view.length);
- const retained=view.findIndex(item=>item.id===selectedId);
- state.selected=retained>=0?retained:Math.min(state.selected,Math.max(0,view.length-1));
- return view;
+ const all=filteredItems(state),index=all.findIndex(item=>item.id===selectedId);
+ if(index>=0){state.page=Math.floor(index/PAGE_SIZE);state.selected=index%PAGE_SIZE}
+ else{state.page=Math.min(state.page,shelfInfo(state).pages-1);state.selected=Math.min(state.selected,Math.max(0,shelfItems(state).length-1))}
+ state.scroll=clampShelfScroll(state.scroll,shelfItems(state).length);
+ return shelfItems(state);
 }
-
 export function moveShelf(state,delta){
- const view=shelfItems(state);
- if(!view.length)return;
- state.selected=Math.max(0,Math.min(view.length-1,state.selected+delta));
- const m=shelfMetrics();
- const left=state.selected*m.stride,right=left+m.cardW;
+ const all=filteredItems(state);if(!all.length)return;
+ const index=Math.max(0,Math.min(all.length-1,state.page*PAGE_SIZE+state.selected+delta));
+ if(Math.floor(index/PAGE_SIZE)!==state.page)setShelfPage(state,Math.floor(index/PAGE_SIZE));
+ state.selected=index%PAGE_SIZE;
+ const m=shelfMetrics(),left=state.selected*m.stride,right=left+m.cardW;
  if(left<state.scroll)state.scroll=left;
  if(right>state.scroll+m.view)state.scroll=right-m.view;
- state.scroll=clampShelfScroll(state.scroll,view.length);
+ state.scroll=clampShelfScroll(state.scroll,shelfItems(state).length);
 }
-
 export function nudgeShelf(state,amount){
  state.scroll=scrollShelf(state.scroll,amount,shelfItems(state).length);
 }
 
 export function drawShelf(state,paint){
  const {txt,btn,footer,ctx,zone,croppedText}=paint;
- const view=shelfItems(state);
+ const view=shelfItems(state),info=shelfInfo(state);
  txt(state.filter==='game'?'Games':state.filter==='video'?'Watch':'Library',36,42,30,'#e7f8f6',700);
  const pending=!!state.fetchingId||!!state.loading;
  if(!pending){
@@ -49,15 +55,35 @@ export function drawShelf(state,paint){
   btn('module:shelf-more',state.more?'−':'⋯',908,12,72,56);
  }
  if(state.more&&!pending){
-  if(view.length)btn('module:shelf-cover','Cover art',36,405,204,54);
-  if(state.filter!=='video')btn('module:controls','Controller',250,405,214,54);
-  btn('module:refresh-online','Refresh',474,405,170,54);
+  if(view.length)btn('module:shelf-cover','Cover art',36,458,174,48);
+  if(state.filter!=='video')btn('module:controls','Controller',220,458,180,48);
+  btn('module:refresh-online','Refresh',410,458,140,48);
+  btn('module:link-folder',state.folderLabel,560,458,300,48);
+  if(info.linked)btn('module:unlink-folder','Unlink',870,458,170,48);
  }
  const note=state.error||state.message||(state.busy&&!view.length?'Loading library…':'');
+ if(!pending&&(info.count>PAGE_SIZE||info.query||info.system||info.compact)){
+  btn('module:shelf-search',info.query?'Find: '+info.query.slice(0,20):'Find',36,76,245,44);
+  btn('module:shelf-system',info.system||'All systems',294,76,235,44);
+  if(info.pages>1){btn('module:shelf-prev','‹',600,76,58,44);txt((info.page+1)+' / '+info.pages+' · '+info.count,772,104,19,'#e7f8f6',600,'center');btn('module:shelf-next','›',900,76,58,44)}
+ }
  if(!view.length){
-  if(!pending&&!state.busy&&!state.error)btn('module:shelf-add',state.filter==='video'?'Add a video':state.filter==='game'?'Add a game':'Add media',388,216,304,64,true);
-  if(note)croppedText(note,36,state.more&&!pending?485:390,pending?780:1008,23,'#e7f8f6',600);
+  if(!pending&&!state.busy&&!state.error&&!info.query&&!info.system){btn('module:shelf-add',state.filter==='video'?'Add a video':state.filter==='game'?'Add a game':'Add media',185,216,290,64,true);if(state.filter!=='video')btn('module:link-folder',state.folderLabel,490,216,405,64)}
+  if(note)croppedText(note,36,state.more&&!pending?545:390,pending?780:1008,23,'#e7f8f6',600);
   if(pending)btn('module:cancel-launch','Cancel',865,368,175,54);
+  return;
+ }
+ if(info.compact){
+  view.forEach((item,i)=>{
+   const x=36+(i%3)*338,y=135+Math.floor(i/3)*49,cover=state.covers.get(item.id);
+   ctx.fillStyle=i===state.selected?'#142d3bb0':'#10263a55';ctx.beginPath();ctx.roundRect(x,y,328,45,7);ctx.fill();
+   if(cover)ctx.drawImage(cover,x+4,y+3,39,39);
+   croppedText(item.title,x+(cover?49:9),y+19,cover?270:311,16,'#f3fffc',650);
+   txt(item.system,x+(cover?49:9),y+37,12,'#b6d2d0',500);
+   if(!pending)zone('module:shelf-item:'+i,x,y,328,45);
+  });
+  if(note)croppedText(note,36,state.more?545:440,1008,21,'#e7f8f6',600);
+  if(pending)btn('module:cancel-launch','Cancel',865,458,175,54);
   return;
  }
  const range=visibleShelfRange(state.scroll,view.length);
@@ -93,7 +119,7 @@ export function drawShelf(state,paint){
  ctx.restore();
  if(state.scroll>0)btn('module:shelf-left','‹',8,210,28,48);
  if(state.scroll<Math.max(0,view.length*range.stride-range.gap-range.view))btn('module:shelf-right','›',1044,210,28,48);
- if(note)croppedText(note,36,state.more&&!pending?485:410,pending?780:1008,23,'#e7f8f6',600);
+ if(note)croppedText(note,36,state.more&&!pending?545:410,pending?780:1008,23,'#e7f8f6',600);
  if(pending)btn('module:cancel-launch','Cancel',865,388,175,54);
 }
 

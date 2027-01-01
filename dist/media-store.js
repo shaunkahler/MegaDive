@@ -2,7 +2,7 @@
 // cached on add or first play so cloud items do not vanish after launch.
 import {itemKey,mediaKind,normalizeItem,titleFromName,gameSystem} from './media-catalog.js';
 
-const DB='megadive-media-library',VERSION=1;
+const DB='megadive-media-library',VERSION=2;
 function openDb(){
  return new Promise((resolve,reject)=>{
   const req=indexedDB.open(DB,VERSION);
@@ -11,6 +11,7 @@ function openDb(){
    if(!db.objectStoreNames.contains('items'))db.createObjectStore('items',{keyPath:'id'});
    if(!db.objectStoreNames.contains('blobs'))db.createObjectStore('blobs');
    if(!db.objectStoreNames.contains('covers'))db.createObjectStore('covers');
+   if(!db.objectStoreNames.contains('sources'))db.createObjectStore('sources');
   };
   req.onsuccess=()=>resolve(req.result);
   req.onerror=()=>reject(req.error);
@@ -19,9 +20,11 @@ function openDb(){
 function txDone(tx){return new Promise((resolve,reject)=>{tx.oncomplete=()=>resolve();tx.onabort=()=>reject(tx.error||Error('Storage unavailable'))})}
 
 export function createMemoryStore(seed=[]){
- const items=new Map(),blobs=new Map(),covers=new Map();
+ const items=new Map(),blobs=new Map(),covers=new Map();let folder=null;
  for(const row of seed){const item=normalizeItem(row);if(item)items.set(item.id,item)}
  return {
+  async getFolder(){return folder},
+  async setFolder(value){folder=value},
   async list(){return [...items.values()]},
   async get(id){return items.get(id)||null},
   async put(item,blob){
@@ -50,6 +53,8 @@ export function createIndexedStore(){
   }finally{db.close()}
  }
  return {
+  async getFolder(){return withStore('sources','readonly',store=>new Promise((resolve,reject)=>{const req=store.get('games');req.onsuccess=()=>resolve(req.result||null);req.onerror=()=>reject(req.error)}))},
+  async setFolder(value){return withStore('sources','readwrite',store=>new Promise((resolve,reject)=>{const req=value?store.put(value,'games'):store.delete('games');req.onsuccess=()=>resolve();req.onerror=()=>reject(req.error)}))},
   async list(){return withStore('items','readonly',store=>new Promise((resolve,reject)=>{const req=store.getAll();req.onsuccess=()=>resolve(req.result||[]);req.onerror=()=>reject(req.error)}))},
   async get(id){return withStore('items','readonly',store=>new Promise((resolve,reject)=>{const req=store.get(id);req.onsuccess=()=>resolve(req.result||null);req.onerror=()=>reject(req.error)}))},
   async put(item,blob){

@@ -289,8 +289,9 @@ function pickOnlineFiles(done,fail){
 }
 function pickMedia(state,done,fail,mode='media'){
  const input=$('media-input'),picker=$('online-picker'),label=$('online-select'),cancel=$('online-picker-cancel');
- input.accept=mode==='cover'?'image/png,image/jpeg,image/webp,image/gif,.png,.jpg,.jpeg,.webp,.gif':'.nes,.sfc,.smc,.gb,.gbc,.gba,.md,.gen,.smd,.zip,.mp4,.webm,.mkv,.mov,.m4v,.ogv,video/*';
- label.childNodes[0].textContent=mode==='cover'?'Choose cover art':'Choose games or videos';
+ input.webkitdirectory=mode==='folder';
+ input.accept=mode==='folder'?'':mode==='cover'?'image/png,image/jpeg,image/webp,image/gif,.png,.jpg,.jpeg,.webp,.gif':'.nes,.sfc,.smc,.gb,.gbc,.gba,.md,.gen,.smd,.zip,.mp4,.webm,.mkv,.mov,.m4v,.ogv,video/*';
+ label.childNodes[0].textContent=mode==='folder'?'Import local game folder':mode==='cover'?'Choose cover art':'Choose games or videos';
  input.value='';picker.hidden=false;
  let active=true;
  const finish=files=>{if(active)done(files)};
@@ -299,10 +300,11 @@ function pickMedia(state,done,fail,mode='media'){
  input.addEventListener('change',onChange);input.addEventListener('cancel',onCancel);cancel.addEventListener('click',onCancel);
  if(session)session.end().catch(()=>{if(active)fail(Error('Exit VR to choose files.'))});
  else{try{if(typeof input.showPicker==='function')input.showPicker();else input.click()}catch{}}
- return ()=>{active=false;input.removeEventListener('change',onChange);input.removeEventListener('cancel',onCancel);cancel.removeEventListener('click',onCancel);input.value='';picker.hidden=true}
+ return ()=>{active=false;input.removeEventListener('change',onChange);input.removeEventListener('cancel',onCancel);cancel.removeEventListener('click',onCancel);input.value='';input.webkitdirectory=false;picker.hidden=true}
 }
 const deviceFiles=spatial?{
- list:id=>bridgeGet('/api/files?id='+encodeURIComponent(id)),
+ list:(id,offset=0)=>bridgeGet('/api/files?id='+encodeURIComponent(id)+'&offset='+offset),
+ async readCover(id){const obj=await bridgeGet('/api/preview?id='+encodeURIComponent(id));return obj.kind==='image'?new Blob([Uint8Array.from(atob(obj.image),x=>x.charCodeAt(0))],{type:'image/jpeg'}):null},
  async read(entry){
   const res=await fetch('/api/import-file?id='+encodeURIComponent(entry.id),{headers:bridgeHeaders(),cache:'no-store',signal:AbortSignal.timeout(20000)});
   if(!res.ok)throw Error((await res.json()).error||'Could not read file.');
@@ -318,7 +320,8 @@ const modules=new ActivityModules({
  controls:{get:()=>({...gameBindings}),set:raw=>{const next=normalizeXRBindings(raw);if(!next)throw Error('Invalid controller mapping');if(gameInput.owner)throw Error('Release game controls before remapping');gameBindings=next;saveMotion()}},
  update:id=>{if(panel.visible&&boardMode==='activity'||id==='md.radio')drawBoard()},
  edit:(key,label,value)=>beginEditor('activityField',{appId:activities.active().app.id,key,label,max:2000},value),
- deviceFiles,pickLocal,pickMedia,leaveVR:()=>session.end(),
+ deviceFiles,pickLocal,pickMedia,chooseDirectory:typeof window.showDirectoryPicker==='function'?()=>window.showDirectoryPicker({id:'megadive-games',mode:'read'}):null,
+ persistLibrary:()=>navigator.storage?.persist?.(),leaveVR:()=>session.end(),
  onlineMedia:!spatial?{
   list:()=>listOnline(),
   read:(entry,options)=>readOnline(entry,options),

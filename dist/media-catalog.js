@@ -69,6 +69,9 @@ export function normalizeItem(raw,source='local'){
   cover:raw.cover||'',
   customCover:!!raw.customCover,
   androidId:raw.androidId||'',
+  androidCoverId:raw.androidCoverId||'',
+  folderKey:raw.folderKey||'',
+  folderPath:raw.folderPath||'',
   progress:Number.isFinite(raw.progress)?raw.progress:null
  };
 }
@@ -76,7 +79,7 @@ export function mergeLibrary(localItems=[],onlineItems=[],androidItems=[]){
  const map=new Map();
  const put=(raw,source)=>{
   const item=normalizeItem(raw,source);if(!item)return;
-  const key=itemKey(item.kind,item.name),prev=map.get(key);
+  const key=item.folderKey||itemKey(item.kind,item.name),prev=map.get(key);
   if(!prev){map.set(key,item);return}
   map.set(key,{
    ...prev,...item,

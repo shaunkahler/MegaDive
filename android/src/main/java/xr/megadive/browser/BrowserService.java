@@ -306,7 +306,7 @@ public final class BrowserService extends Service {
                 }
                 if(method.equals("GET")&&path.equals("/api/settings")){reply(out,200,"application/json",settings(),null);return;}
                 if(method.equals("GET")&&(path.equals("/api/files")||path.equals("/api/preview"))){
-                    try{String id=param(parts[1],"id");byte[] value=path.equals("/api/files")?files.list(id):files.preview(id);reply(out,200,"application/json",value,null);}
+                    try{String id=param(parts[1],"id");String offset=param(parts[1],"offset");byte[] value=path.equals("/api/files")?files.list(id,offset==null||offset.isEmpty()?0:Integer.parseInt(offset)):files.preview(id);reply(out,200,"application/json",value,null);}
                     catch(Exception e){reply(out,400,"application/json",new JSONObject().put("error",e.getMessage()==null?"File unavailable":e.getMessage()).toString().getBytes(StandardCharsets.UTF_8),null);}
                     return;
                 }
@@ -357,7 +357,7 @@ public final class BrowserService extends Service {
             }
             if(!method.equals("GET")){reply(out,405,"text/plain",new byte[0],null);return;}
             String asset=path.equals("/")?"index.html":path.substring(1);
-            if(!Arrays.asList("index.html","world.js","style.css","manifest.webmanifest","spatial-runtime.js","spatial-controls.js","world-layout.js","three.module.min.js","three.core.min.js","three.LICENSE.txt","platform-core.js","asset-library.js","world-objects.js","physical-world.js","rapier.mjs","rapier.LICENSE.txt","GLTFLoader.js","BufferGeometryUtils.js","creator-ui.js","activity-core.js","activity-ui.js","radial-menu.js","activity-sessions.js","arcade-circuit.js","media-screen.js","activity-modules.js","isolated-runtime.js","input-router.js","retro-activity.js","retro-frame.html","soundcloud-activity.js","soundcloud-widget.js","github-stars.activity.json","html-preview.js").contains(asset)){
+            if(!Arrays.asList("index.html","world.js","style.css","manifest.webmanifest","spatial-runtime.js","spatial-controls.js","world-layout.js","three.module.min.js","three.core.min.js","three.LICENSE.txt","platform-core.js","asset-library.js","world-objects.js","physical-world.js","rapier.mjs","rapier.LICENSE.txt","GLTFLoader.js","BufferGeometryUtils.js","creator-ui.js","activity-core.js","activity-ui.js","radial-menu.js","activity-sessions.js","arcade-circuit.js","media-screen.js","activity-modules.js","isolated-runtime.js","input-router.js","retro-activity.js","local-library.js","media-catalog.js","media-store.js","media-shelf.js","phone-media.js","library-client.js","emulator-cache.js","zip-roms.js","rom-upload.js","lounge.js","radio-activity.js","radio-catalog.js","radio-player.js","radio-view.js","retro-frame.html","soundcloud-activity.js","soundcloud-widget.js","github-stars.activity.json","html-preview.js").contains(asset)){
                 reply(out,404,"text/plain",new byte[0],null);return;
             }
             String type=asset.endsWith(".html")?"text/html; charset=utf-8":(asset.endsWith(".js")||asset.endsWith(".mjs"))?"application/javascript; charset=utf-8":asset.endsWith(".css")?"text/css; charset=utf-8":"application/manifest+json";

@@ -1,7 +1,8 @@
 import {PAD,XR_CONTROLS,XR_PRESETS} from './input-router.js';
 import {ROM_LIMIT,VIDEO_LIMIT,gameSystem,isCoverName,itemKey,mediaKind,mediaLimit,romCore,titleFromName} from './media-catalog.js';
 import {browserStore,migrateLegacyGames} from './media-store.js';
-import {createShelfState,coverUrl,drawShelf,moveShelf,nudgeShelf,setShelfFilter,setShelfItems,shelfItems} from './media-shelf.js';
+import {createShelfState,coverUrl,drawShelf,moveShelf,nudgeShelf,setShelfFilter,setShelfItems,shelfItems,shelfInfo,setShelfPage} from './media-shelf.js';
+import {indexFolder,scanDirectory,MAX_FOLDER_ENTRIES} from './local-library.js';
 import {zipEntries,unpack} from './zip-roms.js';
 export {ROM_LIMIT,romCore};
 export function validateROM(file){const core=romCore(file?.name);if(!core)throw Error('Use NES, SNES, GB, GBC, GBA or Genesis ROM files (uncompressed).');if(!Number.isSafeInteger(file.size)||file.size<1||file.size>ROM_LIMIT)throw Error('ROM must be between 1 byte and 16 MiB');return core}
@@ -46,62 +47,153 @@ export function createActivity(api){
  const store=api.mediaStore||browserStore();
  const legacy=api.gameStore||(!api.deviceFiles&&typeof indexedDB!=='undefined'?gameStore:null);
  const shelf=createShelfState(),coverLoads=new Set();
- let onlineReady=false,onlineItems=[],androidItems=[],launching=false,refreshToken=0,launchToken=0,gameItemId='';
+ const defaultFolderLabel=api.deviceFiles?'Refresh device folders':api.chooseDirectory?'Link game folder':'Import local folder';
+ shelf.folderLabel=defaultFolderLabel;
+ let onlineReady=false,onlineItems=[],androidItems=[],folderItems=[],folderFiles=new Map(),folderArt=new Map(),linkedFolder=null,folderBusy=false,launching=false,refreshToken=0,launchToken=0,gameItemId='';
+ const attempted=new Set();
+ async function scanLinked(current){
+  const record=await store.getFolder?.()||null;
+  if(!current())return null;
+  linkedFolder=record;shelf.linked=!!record;
+  shelf.folderLabel=record?'Reconnect folder':defaultFolderLabel;
+  const offline={items:record?.items||[],files:new Map(),covers:new Map()};
+  if(!record)return offline;
+  if(await record.handle.queryPermission({mode:'read'})!=='granted'){
+   if(current())shelf.message='Reconnect '+record.name+' to play local games.';
+   return offline;
+  }
+  const result=await scanDirectory(record.handle,record.id);
+  if(!current())return null;
+  shelf.folderLabel='Change game folder';
+  if(shelf.message.startsWith('Reconnect '))shelf.message='';
+  if(result.truncated)shelf.message='Folder scan limit reached; link a smaller folder to browse the rest.';
+  // Preserve the last lightweight index even when the browser revokes access.
+  try{await store.setFolder({...record,items:result.items})}catch{}
+  return result;
+ }
  async function refreshShelf(){
   const token=++refreshToken;shelf.busy=true;api.update();
+  const current=()=>!disposed&&token===refreshToken;
   try{
    await migrateLegacyGames(store,legacy);
    const local=await store.list();
-   if(disposed||token!==refreshToken)return;
-   setShelfItems(shelf,local,onlineItems,androidItems);api.update();void loadCovers();
-   // Never make a cached game wait for the online catalog or native folder scan.
-   const [online,android]=await Promise.all([
+   if(!current())return;
+   const publish=()=>{if(current()){setShelfItems(shelf,local,onlineItems,[...androidItems,...folderItems]);api.update();void loadCovers()}};
+   publish();
+   // Each source publishes independently; local folders do not wait for cloud.
+   await Promise.all([
     (async()=>{try{
-      if(api.onlineMedia)return await api.onlineMedia.list();
-      if(api.onlineGames)return (await api.onlineGames.list()).map(item=>({...item,kind:'game'}));
-      return [];
-     }catch{return null}})(),
-    api.deviceFiles?scanAndroid():Promise.resolve(androidItems)
+     const online=api.onlineMedia?await api.onlineMedia.list():api.onlineGames?(await api.onlineGames.list()).map(item=>({...item,kind:'game'})):[];
+     if(current()){onlineReady=true;onlineItems=online;publish()}
+    }catch{if(current())onlineReady=false}})(),
+    (async()=>{if(!api.deviceFiles)return;const result=await scanAndroid();if(current()){androidItems=result.items;if(result.truncated)shelf.message='Device folder scan limited; some files may not be listed.';shelf.folderLabel='Refresh device folders';publish()}})(),
+    (async()=>{try{
+     const result=await scanLinked(current);
+     if(current()&&result){folderItems=result.items;folderFiles=result.files;folderArt=result.covers;publish()}
+    }catch{if(current()){folderItems=linkedFolder?.items||[];folderFiles=new Map();folderArt=new Map();shelf.folderLabel=linkedFolder?'Reconnect folder':defaultFolderLabel;publish()}}})()
    ]);
-   if(disposed||token!==refreshToken)return;
-   onlineReady=online!==null;if(online!==null)onlineItems=online;
-   const latestLocal=await store.list();
-   if(disposed||token!==refreshToken)return;
-   androidItems=android;setShelfItems(shelf,latestLocal,onlineItems,androidItems);
-   shelf.busy=false;api.update();void loadCovers();
-  }catch(e){if(disposed||token!==refreshToken)return;shelf.busy=false;shelf.error=e.message||'Could not load the library.';api.update()}
+   if(current()){shelf.busy=false;api.update()}
+  }catch(e){if(current()){shelf.busy=false;shelf.error=e.message||'Could not load the library.';api.update()}}
  }
  async function scanAndroid(){
-  const found=[];
-  async function walk(id,depth){
-   if(depth>4||found.length>=200)return;
-   const dir=await api.deviceFiles.list(id);
-   for(const entry of dir.entries||[]){
-    if(entry.directory)await walk(entry.id,depth+1);
-    else if(mediaKind(entry.name))found.push({id:itemKey(mediaKind(entry.name),entry.name),name:entry.name,kind:mediaKind(entry.name),system:mediaKind(entry.name)==='video'?'Video':gameSystem(entry.name),size:entry.size||0,androidId:entry.id,source:'android'});
-   }
+  const found=[];let visited=0,truncated=false;
+  async function walk(id,prefix,depth){
+   if(depth>12||visited>=MAX_FOLDER_ENTRIES){truncated=true;return}
+   let offset=0;
+   do{
+    const dir=await api.deviceFiles.list(id,offset);
+    for(const entry of dir.entries||[]){
+     if(++visited>MAX_FOLDER_ENTRIES){truncated=true;return}
+     const path=prefix+entry.name;
+     if(entry.directory)await walk(entry.id,path+'/',depth+1);
+     else found.push({name:entry.name,path,ref:entry.id,size:entry.size>0?entry.size:undefined});
+    }
+    const next=dir.nextOffset;
+    if(dir.truncated&&!(Number.isInteger(next)&&next>offset)){truncated=true;return}
+    if(!dir.truncated)break;
+    offset=next;
+   }while(visited<MAX_FOLDER_ENTRIES);
+
   }
-  try{await walk('',0)}catch{/* Folder grants can expire without hiding local copies. */}
-  return found;
+  try{await walk('','',0)}catch{truncated=true}
+  return {...indexFolder(found,'device','android'),truncated};
+ }
+ function trimCovers(){
+  const keep=new Set(shelfItems(shelf).map(i=>i.id));
+  for(const [id,bitmap] of shelf.covers){if(shelf.covers.size<=48)break;if(!keep.has(id)){bitmap.close?.();shelf.covers.delete(id)}}
  }
  async function loadCovers(){
-  if(typeof createImageBitmap!=='function')return;
-  for(const item of shelf.items){
-   if(shelf.covers.has(item.id)||coverLoads.has(item.id)||disposed)continue;
-   coverLoads.add(item.id);
-   try{
-    const custom=await store.cover(item.id);
-    if(custom){shelf.covers.set(item.id,await createImageBitmap(custom));api.update();continue}
-    const url=coverUrl(item);if(!url)continue;
-    const response=await fetch(url,{cache:'force-cache'});
-    if(!response.ok)continue;
-    const blob=await response.blob();
-    try{await store.setArtwork?.(item.id,blob)}catch{/* Artwork still displays if local cache is full. */}
-    shelf.covers.set(item.id,await createImageBitmap(blob));
-    api.update();
-   }catch{/* Fallback tiles stay visible when artwork is missing. */}
-   finally{coverLoads.delete(item.id)}
+  if(typeof createImageBitmap!=='function'||disposed)return;
+  // Only the current page can schedule artwork; three reads in flight maximum.
+  const next=shelfItems(shelf).filter(item=>!shelf.covers.has(item.id)&&!coverLoads.has(item.id)&&!attempted.has(item.id));
+  for(const item of next.slice(0,Math.max(0,3-coverLoads.size))){
+   coverLoads.add(item.id);attempted.add(item.id);
+   void (async()=>{try{
+    let blob=await store.cover(item.id);
+    if(!blob&&folderArt.has(item.id)){
+     try{const local=await folderArt.get(item.id).getFile();if(local.size>0&&local.size<=8*1024*1024)blob=local}catch{}
+    }else if(!blob&&item.androidCoverId&&api.deviceFiles?.readCover){
+     try{blob=await api.deviceFiles.readCover(item.androidCoverId)||blob}catch{}
+    }
+    if(!blob&&item.source==='folder'&&!folderFiles.has(item.id))return;
+    if(!blob){
+     const url=coverUrl(item);if(!url)return;
+     const response=await fetch(url,{cache:'force-cache',signal:AbortSignal.timeout(12000)});
+     if(!response.ok)return;blob=await response.blob();
+     }
+    try{await store.setArtwork?.(item.id,blob)}catch{}
+    const image=await createImageBitmap(blob,{resizeWidth:160,resizeQuality:'medium'});
+    if(disposed){image.close?.();return}
+    shelf.covers.set(item.id,image);trimCovers();api.update();
+   }catch{/* Preserve the text tile when no artwork is available. */}
+   finally{coverLoads.delete(item.id);void loadCovers()}})();
   }
+ }
+ async function linkFolder(){
+  if(folderBusy)return;
+  shelf.error='';shelf.message='';
+  if(api.deviceFiles){shelf.more=false;await refreshShelf();if(!androidItems.length){shelf.message='Use the MegaDive companion to grant a game folder, then refresh.';api.update()}return}
+  if(api.immersive?.()&&api.chooseDirectory){
+   await api.leaveVR();shelf.message='Tap Link game folder again outside VR.';api.update();return;
+  }
+  if(!api.chooseDirectory){
+   if(!api.pickMedia){shelf.error='Folder selection is unavailable in this browser.';api.update();return}
+   cancelPick();const p=picker={add:true,folder:true,error:'',busy:false};
+   p.cleanup=api.pickMedia(false,files=>{if(picker!==p)return;cancelPick();if(files?.length)void importFolder(files);else api.update()},e=>{cancelPick();shelf.error=e.message;api.update()},'folder');api.update();return
+  }
+  folderBusy=true;
+  try{
+   // Invoke the picker/permission prompt before awaiting anything: it requires
+   // a real user gesture. Save only the structured-cloneable directory handle.
+   if(linkedFolder&&shelf.folderLabel==='Reconnect folder'&&api.chooseDirectory){
+    if(await linkedFolder.handle.requestPermission({mode:'read'})!=='granted')throw Error('Folder access was not granted.');
+   }else{
+    const handle=await api.chooseDirectory();refreshToken++;
+    const same=linkedFolder?.handle&&await handle.isSameEntry?.(linkedFolder.handle);
+    const record={id:same?linkedFolder.id:crypto.randomUUID(),name:handle.name,handle};
+    await store.setFolder(record);linkedFolder=record;
+   }
+   void api.persistLibrary?.()?.catch?.(()=>{});
+   shelf.more=false;attempted.clear();await refreshShelf();
+  }catch(e){if(e.name!=='AbortError')shelf.error=e.message||'Could not link the folder.'}
+  finally{folderBusy=false;api.update()}
+ }
+ async function importFolder(files){
+  if(folderBusy)return;folderBusy=true;shelf.message='Importing local folder…';api.update();
+  let imported=0,skipped=0;
+  try{
+   void api.persistLibrary?.()?.catch?.(()=>{});
+   const entries=Array.from(files).slice(0,MAX_FOLDER_ENTRIES).map(f=>({name:f.name,path:f.webkitRelativePath||f.name,ref:f,size:f.size}));
+   const {items,files:refs,covers}=indexFolder(entries,'local','folder-import');
+   for(const item of items){
+    try{await store.put({...item,cached:true},refs.get(item.id));imported++;
+     const cover=covers.get(item.id);if(cover&&cover.size<=8*1024*1024)await store.setArtwork(item.id,cover);
+    }catch{skipped++}
+   }
+   shelf.message=imported+' games imported locally'+(skipped?' · '+skipped+' files could not be saved':'')+(files.length>MAX_FOLDER_ENTRIES?' · scan limit reached':'')+'.';
+   attempted.clear();shelf.more=false;await refreshShelf();
+  }catch(e){shelf.error=e.message||'Could not import folder.'}
+  finally{folderBusy=false;api.update()}
  }
  async function remember(file,extra={}){
   const kind=mediaKind(file.name);if(!kind)throw Error('Choose a supported game or video.');
@@ -114,11 +206,15 @@ export function createActivity(api){
   return copy;
  }
  async function resolveItem(item,onProgress){
+  if(item.source==='folder'){
+   const handle=folderFiles.get(item.id);if(!handle)throw Error('Reconnect the game folder and refresh.');
+   return handle.getFile();
+  }
   const cached=await store.blob(item.id);
   if(cached)return cached;
   if(item.androidId&&api.deviceFiles){
    const file=await api.deviceFiles.read({id:item.androidId,name:item.name,size:item.size});
-   return remember(file,{source:'android',androidId:item.androidId});
+   return file;
   }
   if(item.kind==='video'&&(item.onlineId||item.source==='online')&&api.playVideoURL){
    return {stream:true,name:item.name,url:api.videoURL?.(item)||('/api/media/items/'+encodeURIComponent(item.onlineId||item.id))};
@@ -131,12 +227,12 @@ export function createActivity(api){
  }
  async function launchIndex(index){
   const item=shelfItems(shelf)[index];if(!item||launching||(runtime&&!ready))return;
-  const token=++launchToken;launching=true;shelf.more=false;shelf.selected=index;shelf.fetchingId=item.id;shelf.progress=item.cached?null:0;shelf.error='';shelf.message=item.cached?'Opening…':'Fetching…';api.update();
+  const token=++launchToken;launching=true;shelf.more=false;shelf.selected=index;shelf.fetchingId=item.id;shelf.progress=item.cached||item.source==='folder'||item.source==='android'?null:0;shelf.error='';shelf.message=item.cached||item.source==='folder'||item.source==='android'?'Opening…':'Fetching…';api.update();
   try{
    const file=await resolveItem(item,p=>{if(token===launchToken){shelf.progress=p;api.update()}});
    if(disposed||token!==launchToken)return;
    shelf.fetchingId='';shelf.progress=null;shelf.message='';
-   void refreshShelf();
+   if(item.source!=='folder'&&item.source!=='android')void refreshShelf();
    if(file?.stream===true){
     if(!api.playVideoURL)throw Error('Video playback is unavailable.');
     api.playVideoURL(file.url);api.hidePanel?.();
@@ -175,7 +271,7 @@ export function createActivity(api){
     }
     if(isCoverName(file.name)&&shelfItems(shelf)[shelf.selected]){
      await store.setCover(shelfItems(shelf)[shelf.selected].id,file);
-     shelf.covers.delete(shelfItems(shelf)[shelf.selected].id);
+     shelf.covers.delete(shelfItems(shelf)[shelf.selected].id);attempted.delete(shelfItems(shelf)[shelf.selected].id);
      continue;
     }
     last=await remember(file);
@@ -265,7 +361,7 @@ export function createActivity(api){
    footer(p.error||(p.state?'Choose a matching .state file.':'Uncompressed ROMs up to 16 MiB.'));
    return
   }
-  txt(p.coverOnly?'Choose cover art':'Choose games or videos',540,184,36,'#fff',650,'center');
+  txt(p.folder?'Import local game folder':p.coverOnly?'Choose cover art':'Choose games or videos',540,184,36,'#fff',650,'center');
   if(api.immersive?.()){
    txt('If the file picker stays hidden, browse outside VR.',540,271,26,'#fff',550,'center');
    btn('module:flat-pick','Exit VR to browse',291,324,498,74,true);
@@ -327,13 +423,13 @@ export function createActivity(api){
    if(picker||configuring)return null;
    const mode=playing?'playing':ready?'ready':runtime||bitmap?'loading':'shelf';
    const items=shelfItems(shelf);
-   return {mode,direct,filter:shelf.filter,items,covers:shelf.covers,frame:bitmap,name:file?.name,
+   return {mode,direct,filter:shelf.filter,...shelfInfo(shelf),items,covers:shelf.covers,frame:bitmap,name:file?.name,
     selectedId:items[shelf.selected]?.id,fetchingId:shelf.fetchingId||(mode==='loading'?gameItemId:''),progress:mode==='loading'?null:shelf.progress,
     message:mode!=='shelf'?status:shelf.error||shelf.message||(shelf.busy&&!items.length?'Loading library…':!items.length?'Add '+(shelf.filter==='video'?'a video':'a game'):'')};
   },
   shelfActive(){return !picker&&!configuring&&!ready&&!bitmap},
   shelfScroll(dx){nudgeShelf(shelf,dx);api.update()},
-  shelfMove(delta){moveShelf(shelf,delta);api.update()},
+  shelfMove(delta){moveShelf(shelf,delta);api.update();void loadCovers()},
   shelfLaunch(){return launchIndex(shelf.selected)},
   gameFrame(){return bitmap},
   resizeGame(){if(playing&&direct)runtime?.presentGame?.(true,api.gameScreenRect?.())},
@@ -349,7 +445,13 @@ export function createActivity(api){
     return
    }
    if(cmd==='choose'&&api.deviceFiles)return openPicker(false);
-   if(cmd==='shelf-filter'){setShelfFilter(shelf,value);api.update();return}
+   if(cmd==='shelf-filter'){setShelfFilter(shelf,value);api.update();void loadCovers();return}
+   if(cmd==='link-folder')return linkFolder();
+   if(cmd==='unlink-folder')return (async()=>{if(folderBusy)return;refreshToken++;await store.setFolder(null);linkedFolder=null;folderItems=[];folderFiles.clear();folderArt.clear();shelf.more=false;shelf.message='Folder unlinked. Original files unchanged.';await refreshShelf()})();
+   if(cmd==='shelf-search'){if(value===undefined)return api.edit?.('shelf-query','Find games',shelf.query);cmd='shelf-query'}
+   if(cmd==='shelf-query'||cmd==='edit:shelf-query'){shelf.query=String(value||'').slice(0,200);setShelfPage(shelf,0);api.update();void loadCovers();return}
+   if(cmd==='shelf-system'){const options=['',...shelfInfo(shelf).systems];shelf.system=value===undefined?options[(options.indexOf(shelf.system)+1)%options.length]:value;setShelfPage(shelf,0);api.update();void loadCovers();return}
+   if(cmd==='shelf-next'||cmd==='shelf-prev'){setShelfPage(shelf,shelf.page+(cmd==='shelf-next'?1:-1));api.update();void loadCovers();return}
    if(cmd==='shelf-more'){shelf.more=!shelf.more;api.update();return}
    if(cmd==='cancel-launch'){launchToken++;launching=false;destroy();shelf.message='';shelf.error='';api.update();return}
    if(cmd==='shelf-add'||cmd==='choose'||cmd==='upload-online')return openAdd(false);
@@ -358,7 +460,7 @@ export function createActivity(api){
    if(cmd==='shelf-right'){nudgeShelf(shelf,220);api.update();return}
    if(cmd==='shelf-id')return launchIndex(shelfItems(shelf).findIndex(item=>item.id===value));
    if(cmd.startsWith('shelf-item:'))return launchIndex(Number(cmd.slice(11)));
-   if(cmd==='online-library'||cmd==='library'||cmd==='refresh-online'){shelf.error='';return refreshShelf()}
+   if(cmd==='online-library'||cmd==='library'||cmd==='refresh-online'){shelf.error='';attempted.clear();return refreshShelf()}
    if(cmd.startsWith('online-entry:')||cmd.startsWith('saved:'))return launchIndex(Number(cmd.split(':')[1]));
    if(cmd==='controls'){if(!api.controls)return;release();configuring=true;selectedControl='';api.update();return}
    if(cmd==='controls-done'){configuring=false;selectedControl='';api.update();return}
@@ -382,7 +484,7 @@ export function createActivity(api){
   },
   focus(){foreground=true},
   park(){foreground=false;cancelPick();release();configuring=false;selectedControl='';shelf.more=false;launchToken++;launching=false;shelf.message='';if(runtime&&!ready)destroy();shelf.fetchingId='';shelf.progress=null},
-  close(){cancelPick();disposed=true;launchToken++;destroy()},
+  close(){cancelPick();disposed=true;launchToken++;destroy();for(const bitmap of shelf.covers.values())bitmap.close?.();shelf.covers.clear()},
   phase(){return playing?'foreground':ready?'suspended':undefined},
   drawGame(ctx){
     if(!bitmap){

@@ -287,3 +287,19 @@ body:has(#radio-view .radio-corner:not([hidden])):has(#radio-view:not([hidden]))
  #phone-media .phone-cover,#radio-view:not(.radio-docked) .radio-cover{flex-basis:clamp(100px,28dvh,132px)}
  .radio-cover-art{font-size:28px;aspect-ratio:1.7}
 }
+
+/* Large libraries use a bounded, transparent list instead of a huge carousel. */
+.phone-library-nav{display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin-top:4px;font-size:12px}
+.phone-library-nav input,.phone-library-nav select{min-width:0;max-width:100%;height:36px;padding:4px 7px;border:1px solid #c6ebeb45;border-radius:7px;background:#10263a80;color:#f3fffc;font:inherit}
+.phone-library-search{flex:1;min-width:85px!important}
+.phone-library-system{max-width:40%!important}
+#phone-media .phone-library-nav button{min-height:36px;min-width:36px;padding:3px 9px;background:#10263a80;border-color:#c6ebeb45}
+.phone-library-count{white-space:nowrap}
+#phone-media .phone-folder-empty{background:#10263a80;font-size:13px;border-color:#c6ebeb45;margin-top:6px}
+.phone-cover-track.phone-compact{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;max-height:min(46dvh,340px);overflow:auto;touch-action:pan-y}
+#phone-media .phone-compact .phone-cover{display:grid;grid-template-columns:39px minmax(0,1fr);grid-template-rows:1fr auto;align-items:center;gap:2px 6px;min-height:50px;text-align:left}
+.phone-compact .phone-cover-art,.phone-compact .phone-cover-fallback{width:39px;height:42px;grid-row:1/3;touch-action:pan-y;font-size:9px;padding:2px}
+.phone-compact .phone-cover-name{grid-column:2}
+.phone-compact .phone-cover-system{grid-column:2}
+.phone-compact .phone-cover-progress{grid-column:1/3}
+@media(min-width:600px){.phone-cover-track.phone-compact{grid-template-columns:repeat(3,minmax(0,1fr))}}

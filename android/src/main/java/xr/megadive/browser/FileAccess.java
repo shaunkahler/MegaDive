@@ -20,7 +20,7 @@ final class FileAccess {
     private final Map<String,Entry> entries=new LinkedHashMap<>();
     private final Map<String,String> keys=new HashMap<>();
     private static final String[] COLS={Document.COLUMN_DOCUMENT_ID,Document.COLUMN_DISPLAY_NAME,Document.COLUMN_MIME_TYPE,Document.COLUMN_SIZE,Document.COLUMN_FLAGS};
-    private static final int MAX_CHILDREN=500, MAX_ENTRIES=8192;
+    private static final int MAX_CHILDREN=500, MAX_ENTRIES=24000;
     private static final class Entry {
         final String id,parent,name,mime; final Uri grant,uri; final long size; final int flags;
         Entry(String id,String parent,String name,String mime,Uri grant,Uri uri,long size,int flags){
@@ -57,11 +57,15 @@ final class FileAccess {
         }
     }
     private static byte[] json(JSONObject o){return o.toString().getBytes(StandardCharsets.UTF_8);}
-    byte[] list(String id)throws Exception {
+    byte[] list(String id)throws Exception {return list(id,0);}
+    byte[] list(String id,int offset)throws Exception {
+        if(offset<0||offset>MAX_ENTRIES)throw new IOException("Invalid folder page");
         List<Entry> result=new ArrayList<>();String parent="",name="Files";boolean truncated=false,canCreate=false;
         if(id==null||id.isEmpty()){
+            int skipped=0;
             for(UriPermission p:resolver.getPersistedUriPermissions()){
                 if(!p.isReadPermission())continue;
+                if(skipped++<offset)continue;
                 Uri grant=p.getUri();
                 try{
                     Uri root=DocumentsContract.isTreeUri(grant)?DocumentsContract.buildDocumentUriUsingTree(grant,DocumentsContract.getTreeDocumentId(grant)):grant;
@@ -74,16 +78,17 @@ final class FileAccess {
             name=folder.name;parent=folder.parent;canCreate=writable(folder.grant)&&(folder.flags&Document.FLAG_DIR_SUPPORTS_CREATE)!=0;
             Uri children=DocumentsContract.buildChildDocumentsUriUsingTree(folder.grant,DocumentsContract.getDocumentId(folder.uri));
             try(Cursor c=resolver.query(children,COLS,null,null,null)){
-                if(c!=null)while(c.moveToNext()){
+                if(c!=null){int skipped=0;while(c.moveToNext()){
+                    if(skipped++<offset)continue;
                     if(result.size()>=MAX_CHILDREN){truncated=true;break;}
                     Uri u=DocumentsContract.buildDocumentUriUsingTree(folder.grant,c.getString(0));
                     result.add(add(folder.id,folder.grant,u,c.getString(1),c.getString(2),c.isNull(3)?-1:c.getLong(3),c.isNull(4)?0:c.getInt(4)));
-                }
+                }}
             }
         }
         result.sort(Comparator.comparing((Entry e)->!e.dir()).thenComparing(e->e.name.toLowerCase(Locale.ROOT)));
         JSONArray array=new JSONArray();for(Entry e:result)array.put(e.json(writable(e.grant)));
-        return json(new JSONObject().put("ok",true).put("id",id==null?"":id).put("parent",parent).put("name",name).put("entries",array).put("truncated",truncated).put("canCreate",canCreate));
+        return json(new JSONObject().put("ok",true).put("id",id==null?"":id).put("parent",parent).put("name",name).put("entries",array).put("truncated",truncated).put("nextOffset",truncated?offset+result.size():-1).put("canCreate",canCreate));
     }
     byte[] importBytes(String id)throws Exception{
         Entry e=entry(id);if(e.dir())throw new IOException("Select a file");

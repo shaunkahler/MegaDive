@@ -9,7 +9,8 @@ export function createPhoneMedia(root,action){
  let expanded=false;more.setAttribute('aria-expanded','false');
  const extra=el('div','phone-media-extra');extra.hidden=true;
  const art=button('Cover art','shelf-cover'),pad=button('Controller','controls'),refresh=button('Refresh','refresh-online');
- extra.append(art,pad,refresh);
+ const folder=button('Link game folder','link-folder'),unlink=button('Unlink folder','unlink-folder');
+ extra.append(folder,unlink,art,pad,refresh);
  more.addEventListener('click',()=>{expanded=!expanded;extra.hidden=!expanded;more.setAttribute('aria-expanded',String(expanded))});
  tools.append(add,more,back);header.append(title,tools);
  const track=el('div','phone-cover-track');track.setAttribute('aria-label','Media covers');track.setAttribute('role','region');
@@ -22,8 +23,16 @@ export function createPhoneMedia(root,action){
  readyExtra.append(save,load,button('Controller','controls'),stop);
  readyMore.addEventListener('click',()=>{gameExpanded=!gameExpanded;readyExtra.hidden=!gameExpanded;readyMore.setAttribute('aria-expanded',String(gameExpanded))});
  gameActions.append(play,readyMore,cancel,readyExtra);
- root.append(header,track,game,status,gameActions,extra);
- let key='',filter='',cards=new Map(),lastFrame=null,visible=false;
+ const nav=el('div','phone-library-nav'),find=el('input','phone-library-search'),systems=el('select','phone-library-system'),counter=el('span','phone-library-count');
+ find.type='search';find.placeholder='Find games';find.setAttribute('aria-label','Find games');
+ find.addEventListener('input',()=>action('shelf-query',find.value));
+ systems.setAttribute('aria-label','Console');systems.addEventListener('change',()=>action('shelf-system',systems.value));
+ const prev=button('‹','shelf-prev'),next=button('›','shelf-next');prev.setAttribute('aria-label','Previous page');next.setAttribute('aria-label','Next page');
+ nav.append(find,systems,prev,counter,next);
+ const emptyFolder=button('Link game folder','link-folder',undefined,'phone-folder-empty');
+ root.append(header,track,game,status,gameActions,extra,nav,emptyFolder);
+ let systemsKey='';
+ let key='',filter='',lastPage=0,cards=new Map(),lastFrame=null,visible=false;
  function hide(){if(!visible)return;visible=false;root.hidden=true;expanded=gameExpanded=false;extra.hidden=readyExtra.hidden=true;more.setAttribute('aria-expanded','false');readyMore.setAttribute('aria-expanded','false');root.classList.remove('phone-playing')}
  function updateCard(card,item,s){
   const cover=s.covers.get(item.id);
@@ -46,6 +55,15 @@ export function createPhoneMedia(root,action){
   title.textContent=shelf?(s.filter==='video'?'Watch':s.filter==='game'?'Games':'Library'):s.name||'Game';
   add.hidden=!shelf||loading;more.hidden=!shelf||loading;art.hidden=!s.items.length;pad.hidden=s.filter==='video';back.hidden=playing;
   extra.hidden=!shelf||loading||!expanded;
+  folder.textContent=s.folderLabel||'Link game folder';unlink.hidden=!s.linked;
+  emptyFolder.textContent=folder.textContent;emptyFolder.hidden=!shelf||loading||s.filter==='video'||!!s.items.length||!!s.query||!!s.system;
+  nav.hidden=!shelf||loading||(!(s.count>18)&&!s.compact&&!s.query&&!s.system);
+  track.classList.toggle('phone-compact',!!s.compact);
+  if(find.value!==(s.query||''))find.value=s.query||'';
+  const newSystems=JSON.stringify(s.systems||[]);
+  if(newSystems!==systemsKey){systemsKey=newSystems;const options=['',...(s.systems||[])].map(v=>{const option=el('option','',v||'All consoles');option.value=v;return option});systems.replaceChildren(...options)}
+  systems.value=s.system||'';counter.textContent=(s.pages>1?(s.page+1)+' / '+s.pages+' · ':'')+(s.count??s.items.length);
+  prev.hidden=next.hidden=!(s.pages>1);prev.disabled=!s.page;next.disabled=(s.page||0)>=(s.pages||1)-1;
   play.hidden=!ready;readyMore.hidden=!ready;readyExtra.hidden=!ready||!gameExpanded;cancel.hidden=!loading;
   status.hidden=playing;const message=s.message||'';if(status.textContent!==message)status.textContent=message;
   if(shelf){
@@ -53,7 +71,7 @@ export function createPhoneMedia(root,action){
    // Rebuild only when catalog identity/order changes, never on every update.
    const next=JSON.stringify(s.items.map(i=>[i.id,i.title,i.system]));
    if(next!==key||filter!==s.filter){
-    const oldScroll=filter===s.filter?track.scrollLeft:0;filter=s.filter;key=next;cards=new Map();track.replaceChildren();
+    const oldScroll=filter===s.filter&&lastPage===(s.page||0)?track.scrollLeft:0;filter=s.filter;lastPage=s.page||0;key=next;track.scrollTop=0;cards=new Map();track.replaceChildren();
     for(const item of s.items){
      const b=el('button','phone-cover');b.type='button';
      b.addEventListener('click',()=>{if(!b._busy)action('shelf-id',item.id)});
