@@ -1,4 +1,4 @@
-import {ALL_STATIONS,RadioQueue,loadRadioCatalog,playableIds,youtubeURL} from './radio-catalog.js';
+import {ALL_STATIONS,RadioQueue,loadRadioCatalog,playableIds,youtubeURL,isAutoPlayVerified} from './radio-catalog.js';
 import {clampShelfScroll,scrollShelf,shelfMetrics,visibleShelfRange} from './media-catalog.js';
 const SAVE='megadive-radio-queue-v1';
 const COLORS=['#275567','#65516e','#553f64','#27685f','#754754','#314e78','#6c5739','#46506f'];
@@ -10,7 +10,7 @@ export function createActivity(api){
  function update(note){if(note!==undefined)message=note;api.update()}
  const stationCards=()=>{
   if(!catalog)return [];
-  const all=[...new Set(catalog.stations.flatMap(s=>s.track_ids))];
+  const all=Object.keys(catalog.tracks);
   const cards=[{id:ALL_STATIONS,name:'Shuffle everything',description:'A balanced mix from every station.',count:all.length,available:all.filter(id=>catalog.tracks[id]?.video_id).length}];
   for(const s of catalog.stations)cards.push({...s,count:s.track_ids.length,available:playableIds(catalog,s).length});
   return cards.map(s=>({...s,color:color(s.id)}))
@@ -48,8 +48,11 @@ export function createActivity(api){
   if(!queue)return;
   const t=delta<0?queue.previous():queue.next();save();
   if(!t){stopPlayer();update('No usable candidates remain in this station.');return}
-  trackEpoch++;command=showPlayer?'play':'stop';sequence++;playing=false;
-  update(showPlayer?'Opening next candidate…':'Ready. Choose Play.')
+  trackEpoch++;playing=false;
+  // Skip/ended may move the cursor to a candidate, but may never start it.
+  if(showPlayer&&!isAutoPlayVerified(t)){stopPlayer();update('Next source is unverified. Choose Play to review it.');return}
+  command=showPlayer?'play':'stop';sequence++;
+  update(showPlayer?'Opening verified track…':'Ready. Choose Play.')
  }
  function playerEvent(e){
   if(!foreground||!showPlayer||e?.epoch!==trackEpoch)return;

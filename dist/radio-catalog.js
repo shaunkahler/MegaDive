@@ -2,6 +2,9 @@
 // unlinked/ambiguous recordings stay in the catalog but never enter the queue.
 const ID=/^[A-Za-z0-9:._-]{1,160}$/;
 export const VIDEO_ID=/^[A-Za-z0-9_-]{11}$/;
+// A metadata candidate is not a playback authorization. Only the four explicit
+// owner-verified assertions permit automatic advancement into a recording.
+export function isAutoPlayVerified(track){return !!track?.video_id && ['verified_current_availability','verified_embedding','verified_recording_version','verified_rightsholder'].every(k=>track[k]===true)}
 const MODES=new Set(['shuffle','original']);
 export const ALL_STATIONS='@all';
 function text(v,limit=240){if(typeof v!=='string'||v.length>limit)throw Error('Invalid radio catalog text');return v}
@@ -13,7 +16,7 @@ export function normalizeRadioCatalog(input){
  for(const [id,r] of entries){
   identifier(id);if(!r||typeof r!=='object'||Array.isArray(r))throw Error('Invalid radio track');
   if(r.video_id!=null&&(typeof r.video_id!=='string'||!VIDEO_ID.test(r.video_id)))throw Error('Invalid YouTube candidate');
-  tracks[id]={id,title:text(r.title),artist:text(r.artist),album:r.album==null?'':text(r.album),video_id:r.video_id||null};
+  tracks[id]={id,title:text(r.title),artist:text(r.artist),album:r.album==null?'':text(r.album),video_id:r.video_id||null,verified_current_availability:r.verified_current_availability===true,verified_embedding:r.verified_embedding===true,verified_recording_version:r.verified_recording_version===true,verified_rightsholder:r.verified_rightsholder===true};
  }
  const known=new Set(),stations=[];let total=0;
  for(const source of input.stations){
@@ -38,7 +41,10 @@ export function playableIds(catalog,station,mode='shuffle'){
 }
 function shuffle(a,rng){a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.max(0,Math.min(i,Math.floor(rng()*(i+1))));[a[i],a[j]]=[a[j],a[i]]}return a}
 export function balancedQueue(catalog,rng=Math.random){
+ const assigned=new Set(catalog.stations.flatMap(s=>s.track_ids));
  const bags=catalog.stations.map(s=>shuffle(playableIds(catalog,s),rng)).filter(a=>a.length),seen=new Set(),queue=[];
+ // Preserve coverage of catalog entries that were not assigned a mood.
+ const unassigned=Object.keys(catalog.tracks).filter(id=>!assigned.has(id)&&catalog.tracks[id].video_id);if(unassigned.length)bags.push(shuffle(unassigned,rng));
  // One selection per active station per round. A long station cannot crowd out
  // a short one, and recordings shared by multiple stations play only once.
  while(bags.some(b=>b.length)){
@@ -56,7 +62,7 @@ export class RadioQueue{
   this.stationId=stationId;this.mode=stationId===ALL_STATIONS?'shuffle':MODES.has(mode)?mode:'shuffle';this.failed.clear();this.rebuild();return this.next()
  }
  eligible(){
-  if(this.stationId===ALL_STATIONS)return [...new Set(this.catalog.stations.flatMap(s=>playableIds(this.catalog,s)))];
+  if(this.stationId===ALL_STATIONS)return Object.keys(this.catalog.tracks).filter(id=>!!this.catalog.tracks[id].video_id);
   const station=this.catalog.stations.find(s=>s.id===this.stationId);return station?playableIds(this.catalog,station,this.mode):[];
  }
  rebuild(previous=''){

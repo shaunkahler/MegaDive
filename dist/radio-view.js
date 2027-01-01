@@ -1,4 +1,4 @@
-import {ALL_STATIONS,youtubeURL} from './radio-catalog.js';
+import {ALL_STATIONS,youtubeURL,isAutoPlayVerified} from './radio-catalog.js';
 import {createOfficialRadioPlayer} from './radio-player.js';
 // One responsive DOM surface outside immersive mode. The official player sits
 // visibly inside the activity; the 3D renderer never reads/copies its pixels.
@@ -44,7 +44,7 @@ export function createRadioView(root,action,{playerFactory=createOfficialRadioPl
   stationName.textContent=s.station?.name||'Your stations';
   desc.textContent=s.station?.description||(s.loading?'Loading your private catalog…':'');
   currentTitle.textContent=s.current?s.current.artist+' · '+s.current.title:'No linked track in this station';
-  candidate.textContent=s.current?'Candidate source · verify the version in the official player.':'';
+  candidate.textContent=s.current?(isAutoPlayVerified(s.current)?'Verified source':'Candidate source · manual playback only.') : '';
   play.hidden=!s.current||s.playing;pause.hidden=!s.current||!s.playing;prev.disabled=next.disabled=!s.current;
   original.hidden=shuffle.hidden=nowPlayer||s.selectedId===ALL_STATIONS;
   if(!original.hidden){original.hidden=s.mode==='original';shuffle.hidden=s.mode!=='original'}

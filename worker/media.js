@@ -71,7 +71,7 @@ function validatedRadio(input){
  if(records.length>12000)throw Error('Too many radio tracks.');
  for(const [id,t] of records){
   if(!key(id)||!t||typeof t!=='object'||Array.isArray(t)||!str(t.title,240)||!str(t.artist,240)||(t.album!=null&&!str(t.album,240))||(t.video_id!=null&&(typeof t.video_id!=='string'||!/^[A-Za-z0-9_-]{11}$/.test(t.video_id))))throw Error('Invalid radio track.');
-  tracks[id]={title:t.title,artist:t.artist,album:t.album??null,video_id:t.video_id??null}
+  tracks[id]={title:t.title,artist:t.artist,album:t.album??null,video_id:t.video_id??null,verified_current_availability:t.verified_current_availability===true,verified_embedding:t.verified_embedding===true,verified_recording_version:t.verified_recording_version===true,verified_rightsholder:t.verified_rightsholder===true}
  }
  let count=0;
  const refs=a=>{

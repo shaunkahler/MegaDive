@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {ALL_STATIONS,normalizeRadioCatalog,RadioQueue,balancedQueue,loadRadioCatalog,playableIds,youtubeURL} from '../dist/radio-catalog.js';
+import {ALL_STATIONS,normalizeRadioCatalog,RadioQueue,balancedQueue,loadRadioCatalog,playableIds,youtubeURL,isAutoPlayVerified} from '../dist/radio-catalog.js';
 import {createActivity} from '../dist/radio-activity.js';
 import {createOfficialRadioPlayer,youtubeEmbedURL} from '../dist/radio-player.js';
 import {handleMedia} from '../worker/media.js';
@@ -63,9 +63,28 @@ test('select station only queues metadata, explicit play starts, ended advances,
  const epoch=activity.radioView().trackEpoch;
  activity.action('player-event',{type:'playing',epoch});assert(activity.radioView().playing);
  activity.action('pause');assert.equal(activity.radioView().command,'pause');
- activity.action('play');activity.action('player-event',{type:'ended',epoch});assert.notEqual(activity.radioView().current.id,id);
+ activity.action('play');activity.action('player-event',{type:'ended',epoch});assert.notEqual(activity.radioView().current.id,id);assert.equal(activity.radioView().showPlayer,false,'unverified next candidate requires explicit Play');assert.equal(activity.radioView().command,'stop');
  activity.action('player-event',{type:'playing',epoch});assert(!activity.radioView().playing,'stale event ignored');
  activity.park();assert(!activity.radioView().showPlayer);assert(stopped>0);assert(values.size)
+});
+test('all-mode includes unassigned linked tracks without changing station definitions',()=>{
+ const c=normalizeRadioCatalog({...input,tracks:{...input.tracks,g:{title:'G',artist:'GG',video_id:'AbCdEfGhIj7'},h:{title:'H',artist:'HH'}}});
+ const q=new RadioQueue(c,rng);q.select(ALL_STATIONS);
+ assert.equal(c.stations.length,3);assert(q.eligible().includes('g'));assert(!q.eligible().includes('h'));
+ assert(balancedQueue(c,rng).includes('g'));assert.equal(new Set(balancedQueue(c,rng)).size,6);
+});
+test('verified-only automatic advancement is fail-closed, but explicit candidate Play is allowed',async()=>{
+ const verification={verified_current_availability:true,verified_embedding:true,verified_recording_version:true,verified_rightsholder:true};
+ const c=normalizeRadioCatalog({...input,tracks:{...input.tracks,a:{...input.tracks.a,...verification},b:{...input.tracks.b,...verification,verified_embedding:'true'}}});
+ assert(isAutoPlayVerified(c.tracks.a));assert(!isAutoPlayVerified(c.tracks.b));assert(!isAutoPlayVerified(c.tracks.c));
+ const a=createActivity({update(){},loadRadio:async()=>c,random:rng});
+ a.focus();await new Promise(r=>setImmediate(r));a.action('station','quiet');a.action('original');
+ assert.equal(a.radioView().current.id,'b');a.action('play');assert(a.radioView().showPlayer);
+ a.action('player-event',{type:'ended',epoch:a.radioView().trackEpoch});
+ assert.equal(a.radioView().current.id,'a');assert(a.radioView().showPlayer);assert.equal(a.radioView().command,'play');
+ a.action('player-event',{type:'ended',epoch:a.radioView().trackEpoch});
+ assert.equal(a.radioView().current.id,'b');assert(!a.radioView().showPlayer);assert.equal(a.radioView().command,'stop');
+ a.action('play');assert(a.radioView().showPlayer);
 });
 test('immersive Play uses the official page, never a hidden/texture player',async()=>{
  let url,started=0;const a=createActivity({update(){},loadRadio:async()=>cat(),immersive:()=>true,radioPlayStart(){started++},openOfficialRadio:u=>url=u,random:rng});
@@ -108,7 +127,7 @@ test('fixed radio route rejects anonymous/other users and unrelated ROM credenti
  const upload=await write(serviceKey);assert.equal(upload.status,201);assert.deepEqual(await upload.json(),{ok:true,stations:3,tracks:6,linked:5});
  assert.deepEqual([...b.items.keys()],['radio/catalog-v1.json']);
  const response=await get('/api/media/radio',{'oai-authenticated-user-id':'owner','oai-authenticated-user-email':'owner@example.test'});
- assert.equal(response.status,200);assert.equal(response.headers.get('Cache-Control'),'private, no-store');assert.equal((await response.json()).tracks.c.video_id,null);
+ assert.equal(response.status,200);assert.equal(response.headers.get('Cache-Control'),'private, no-store');const readback=await response.json();assert.equal(readback.tracks.c.video_id,null);assert.equal(readback.tracks.a.verified_current_availability,false);
  const service=await get('/api/media/service/radio',{'X-MegaDive-Upload-Key':serviceKey});assert.equal(service.status,200);
  assert.equal((await get('/api/media/service/radio',{'X-MegaDive-Upload-Key':romKey})).status,403);
  const romUpload=await handleMedia(new Request(origin+'/api/media/service/games?name=game.nes',{method:'POST',headers:{'X-MegaDive-Upload-Key':serviceKey},body:'x'}),env);assert.equal(romUpload.status,403)
