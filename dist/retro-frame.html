@@ -1,5 +1,5 @@
 <!doctype html><html><head><meta charset="utf-8"><meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-ChV9dp2xsIOHxqJNuQSjE9bD+clK06s+CxQ9mvhG5mU=' https://cdn.emulatorjs.org blob: 'wasm-unsafe-eval' 'unsafe-eval'; connect-src https://cdn.emulatorjs.org blob:; style-src 'unsafe-inline' https://cdn.emulatorjs.org; img-src data: blob: https://cdn.emulatorjs.org; media-src blob:; worker-src blob:; object-src 'none'; form-action 'none'; base-uri 'none'; frame-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-da3XpKlf5S/NeRWy+2akOVFtx8D9evaznIMRXqTc4PQ=' https://cdn.emulatorjs.org blob: 'wasm-unsafe-eval' 'unsafe-eval'; connect-src https://cdn.emulatorjs.org blob:; style-src 'unsafe-inline' https://cdn.emulatorjs.org; img-src data: blob: https://cdn.emulatorjs.org; media-src blob:; worker-src blob:; object-src 'none'; form-action 'none'; base-uri 'none'; frame-src 'none'">
 <style>
 html,body,#game{margin:0;width:100%;height:100%;overflow:hidden;background:#000}
 /* EmulatorJS 4.2.3 opens its menu at game start and re-shows the touch controls
@@ -24,9 +24,61 @@ body:has(.ejs_canvas_parent) :is(.ejs_menu_bar,.ejs_context_menu,.ejs_virtualGam
  // Only the shell's routed controller input is accepted.
  try{Object.defineProperty(navigator,'getGamepads',{value:()=>[],configurable:true})}catch{}
  // Canvas frame copying requires a stable drawing buffer between renders.
+ // Always preserve drawing buffer for any WebGL context in this isolated emulator frame.
  const getContext=HTMLCanvasElement.prototype.getContext;
- HTMLCanvasElement.prototype.getContext=function(type,options){return getContext.call(this,type,this.classList.contains('ejs_canvas')&&/^webgl/.test(type)?{...options,preserveDrawingBuffer:true}:options)};
- let initialized=false,ready=false,playing=false,direct=false,pausedFrame=false,previous=0,busy=false,frameTimer,romURL='',assetSeq=0;
+ HTMLCanvasElement.prototype.getContext=function(type,options){return getContext.call(this,type,/^webgl/i.test(type)?{...options,preserveDrawingBuffer:true}:options)};
+ // Track Web Audio contexts created by EmulatorJS/Emscripten so we can resume
+ // them when triggered from an XR select gesture or controller input.
+ const audioContexts=new Set();
+ for(const key of ['AudioContext','webkitAudioContext']){
+  const NativeAC=window[key];
+  if(typeof NativeAC==='function'){
+   const WrappedAC=function(...args){const ctx=new NativeAC(...args);audioContexts.add(ctx);return ctx};
+   WrappedAC.prototype=NativeAC.prototype;
+   try{Object.defineProperty(window,key,{value:WrappedAC,configurable:true,writable:true})}catch{}
+  }
+ }
+ function resumeAudio(){
+  let resumed=0;
+  for(const ctx of audioContexts){
+   if(ctx&&ctx.state==='suspended'){resumed++;try{ctx.resume().catch(()=>{})}catch{}}
+  }
+  const emu=window.EJS_emulator;
+  for(const ctx of [emu?.audioContext,emu?.Module?.AL?.currentCtx?.audioCtx,emu?.Module?.SDL2?.audioContext]){
+   if(ctx&&ctx.state==='suspended'){resumed++;try{ctx.resume().catch(()=>{})}catch{}}
+  }
+  if(resumed)send('trace',{event:'audio-resume',detail:'contexts='+resumed});
+ }
+ // Quest Browser stops calling window.requestAnimationFrame inside immersive WebXR.
+ // Drive queued rAF callbacks from XR session ticks (with a timer fallback) while immersive.
+ const nativeRAF=window.requestAnimationFrame.bind(window),nativeCAF=window.cancelAnimationFrame.bind(window);
+ let immersive=false,rafSeq=0,lastRafAt=0,rafFallbackTimer=0,lastFrameAt=0,startWatcher=0;
+ const rafQueue=new Map();
+ function flushRaf(now){
+  if(!rafQueue.size)return;
+  const ts=typeof now==='number'&&Number.isFinite(now)?now:performance.now();
+  if(ts-lastRafAt<14)return;
+  lastRafAt=ts;
+  const batch=Array.from(rafQueue.entries());rafQueue.clear();
+  for(const [,cb] of batch){try{cb(ts)}catch(e){error(e)}}
+ }
+ function setImmersive(next){
+  const flag=!!next;if(flag===immersive)return;
+  immersive=flag;
+  send('trace',{event:'immersive-mode',detail:String(immersive)});
+  if(immersive){
+   if(!rafFallbackTimer)rafFallbackTimer=setInterval(()=>{if(immersive&&rafQueue.size&&performance.now()-lastRafAt>=32)flushRaf(performance.now())},16);
+  }else{
+   clearInterval(rafFallbackTimer);rafFallbackTimer=0;
+   if(rafQueue.size){const batch=Array.from(rafQueue.entries());rafQueue.clear();for(const [,cb] of batch)nativeRAF(cb)}
+  }
+ }
+ window.requestAnimationFrame=cb=>{
+  if(!immersive)return nativeRAF(cb);
+  const id=++rafSeq;rafQueue.set(id,cb);return id;
+ };
+ window.cancelAnimationFrame=id=>{if(rafQueue.delete(id))return;nativeCAF(id)};
+ let initialized=false,ready=false,playing=false,direct=false,pausedFrame=false,previous=0,busy=false,frameTimer,romURL='',assetSeq=0,sentFirstFrame=false;
  const pendingAssets=new Map();
  const send=(type,data={},transfer=[])=>parent.postMessage({protocol:PROTOCOL,type,...data},'*',transfer);
  const error=e=>send('error',{message:String(e?.message||e||'Emulator failed').slice(0,160)});
@@ -34,7 +86,7 @@ body:has(.ejs_canvas_parent) :is(.ejs_menu_bar,.ejs_context_menu,.ejs_virtualGam
  function requestAsset(url){
   const href=cdnURL(url);if(!href)return Promise.reject(Error('Blocked emulator asset.'));
   return new Promise((resolve,reject)=>{
-   const id=++assetSeq,timer=setTimeout(()=>{pendingAssets.delete(id);reject(Error('Emulator asset timed out.'))},20000);
+   const id=++assetSeq,timer=setTimeout(()=>{pendingAssets.delete(id);reject(Error('Emulator asset timed out.'))},30000);
    pendingAssets.set(id,{resolve,reject,timer});
    send('asset',{id,url:href});
   });
@@ -63,16 +115,21 @@ body:has(.ejs_canvas_parent) :is(.ejs_menu_bar,.ejs_context_menu,.ejs_virtualGam
   const href=cdnURL(value);if(!href){scriptSrc.set.call(this,value);return}
   requestAsset(href).then(bytes=>scriptSrc.set.call(this,URL.createObjectURL(new Blob([bytes],{type:'text/javascript'})))).catch(()=>scriptSrc.set.call(this,href));
  }});
+ function autoStartIfPrompted(){
+  if(ready)return;
+  const btn=document.querySelector('.ejs_start_button,.ejs_big_button');
+  if(btn&&typeof btn.click==='function'){send('trace',{event:'auto-click-start',detail:btn.className||''});try{btn.click()}catch{}}
+ }
  function apply(mask){
   const manager=window.EJS_emulator?.gameManager;if(!ready||!manager?.simulateInput)return;
-  mask=Number(mask)&0xffff;const delta=mask^previous;
+  mask=Number(mask)&0xffff;if(mask)resumeAudio();const delta=mask^previous;
   for(let i=0;i<16;i++)if(delta&(1<<i))manager.simulateInput(0,i,(mask&(1<<i))?1:0);
   previous=mask
  }
  function play(next,directView=false){
   if(!ready)return;if(!next)apply(0);
   const wasDirect=direct;playing=!!next;direct=playing&&directView===true;
-  if(playing)window.EJS_emulator.play();else window.EJS_emulator.pause();
+  if(playing){resumeAudio();window.EJS_emulator.play()}else window.EJS_emulator.pause();
   // Direct phone presentation is composited by the browser. No framebuffer
   // transfer or readback is needed; refresh one paused image on return.
   if(direct)pausedFrame=false;
@@ -81,18 +138,21 @@ body:has(.ejs_canvas_parent) :is(.ejs_menu_bar,.ejs_context_menu,.ejs_virtualGam
  const copy=document.createElement('canvas'),ctx=copy.getContext('2d');
  async function frame(){
   if(!ready||busy||direct)return;
-  const source=window.EJS_emulator?.canvas;if(!source?.width||!source?.height)return;
-  busy=true;pausedFrame=false;try{
+  const source=window.EJS_emulator?.canvas||document.querySelector('#game canvas');if(!source?.width||!source?.height)return;
+  busy=true;pausedFrame=false;lastFrameAt=performance.now();try{
    const scale=Math.min(1,640/source.width,480/source.height),w=Math.max(1,Math.round(source.width*scale)),h=Math.max(1,Math.round(source.height*scale));
    if(copy.width!==w||copy.height!==h){copy.width=w;copy.height=h}
    ctx.drawImage(source,0,0,w,h);
-   const image=await createImageBitmap(copy);send('frame',{image},[image]);return
+   const image=await createImageBitmap(copy);
+   if(!sentFirstFrame){sentFirstFrame=true;send('trace',{event:'first-frame-posted',detail:w+'x'+h})}
+   send('frame',{image},[image]);return
   }catch(e){busy=false;error(e)}
  }
- function init(file,core){
+ function init(file,core,isImmersive){
   if(initialized||!(file instanceof Blob)||file.size<1||file.size>MAX||!['nes','snes','gb','gbc','gba','segaMD'].includes(core))return;
-  initialized=true;send('stage',{message:'Downloading emulator…'});romURL=URL.createObjectURL(file);
-  Object.assign(window,{EJS_player:'#game',EJS_core:core,EJS_pathtodata:CDN,EJS_gameUrl:romURL,EJS_gameName:String(file.name||'local-game').replace(/[^a-zA-Z0-9._-]/g,'_'),EJS_startOnLoaded:true,EJS_threads:false,EJS_disableDatabases:true,EJS_disableLocalStorage:true,EJS_AdUrl:'',EJS_ready(){send('stage',{message:'Starting game…'})},EJS_onGameStart(){ready=true;play(false);send('ready');void frame();frameTimer=setInterval(()=>{if(playing&&!direct)void frame()},40)}});
+  initialized=true;setImmersive(isImmersive===true);send('stage',{message:'Downloading emulator…'});romURL=URL.createObjectURL(file);
+  startWatcher=setInterval(autoStartIfPrompted,250);
+  Object.assign(window,{EJS_player:'#game',EJS_core:core,EJS_pathtodata:CDN,EJS_gameUrl:romURL,EJS_gameName:String(file.name||'local-game').replace(/[^a-zA-Z0-9._-]/g,'_'),EJS_startOnLoaded:true,EJS_threads:false,EJS_disableDatabases:true,EJS_disableLocalStorage:true,EJS_AdUrl:'',EJS_ready(){send('stage',{message:'Starting game…'});autoStartIfPrompted()},EJS_onGameStart(){ready=true;clearInterval(startWatcher);startWatcher=0;resumeAudio();play(false);send('ready');void frame();frameTimer=setInterval(()=>{if(playing&&!direct)void frame()},40)}});
   const script=document.createElement('script');script.onload=()=>send('stage',{message:'Loading emulator core…'});script.onerror=()=>error('Core loader unavailable');script.src=CDN+'loader.js';document.head.appendChild(script)
  }
  addEventListener('message',e=>{
@@ -104,9 +164,11 @@ body:has(.ejs_canvas_parent) :is(.ejs_menu_bar,.ejs_context_menu,.ejs_virtualGam
     if(m.ok&&m.bytes)pending.resolve(m.bytes);else pending.reject(Error('Emulator asset unavailable.'));
     return
    }
-   if(m.type==='init')init(m.file,m.core);
+   if(m.type==='init')init(m.file,m.core,m.immersive);
+   if(m.type==='tick'){flushRaf(m.now);if(ready&&playing&&!direct&&!busy&&performance.now()-lastFrameAt>=30)void frame()}
+   if(m.type==='unlockAudio')resumeAudio();
    if(m.type==='frameAck'){busy=false;if(pausedFrame)void frame()}
-   if(m.type==='mode')play(m.playing===true,m.direct===true);
+   if(m.type==='mode'){if(typeof m.immersive==='boolean')setImmersive(m.immersive);play(m.playing===true,m.direct===true)}
    if(m.type==='input'&&playing)apply(m.mask);
    if(m.type==='save'&&ready){const a=window.EJS_emulator.gameManager.getState();if(a?.byteLength>0&&a.byteLength<=MAX){const bytes=new Uint8Array(a).buffer;send('state',{bytes},[bytes])}}
    if(m.type==='restore'&&ready&&m.bytes instanceof ArrayBuffer&&m.bytes.byteLength<=MAX){play(false);window.EJS_emulator.gameManager.loadState(new Uint8Array(m.bytes));void frame()}
@@ -117,7 +179,7 @@ body:has(.ejs_canvas_parent) :is(.ejs_menu_bar,.ejs_context_menu,.ejs_virtualGam
   if(e.reason?.name==='NotAllowedError'&&/wake.?lock/i.test(e.reason.message)){e.preventDefault();return}
   error(e.reason)
  });
- addEventListener('pagehide',()=>{clearInterval(frameTimer);if(romURL)URL.revokeObjectURL(romURL);for(const pending of pendingAssets.values())clearTimeout(pending.timer)});
+ addEventListener('pagehide',()=>{clearInterval(frameTimer);clearInterval(rafFallbackTimer);clearInterval(startWatcher);if(romURL)URL.revokeObjectURL(romURL);for(const pending of pendingAssets.values())clearTimeout(pending.timer)});
  send('hello')
 })()
 </script></body></html>

@@ -115,13 +115,20 @@ test('flat game presents the existing isolated frame and returns to the same pau
  game.close();assert.equal(closed,1)
 });
 
-test('immersive emulation keeps spatial frames instead of presenting the flat iframe',()=>{
+test('immersive emulation waits for first real frame and keeps spatial frames instead of flat iframe',()=>{
  const input=new InputRouter(),messages=[],visibility=[];let recv;
  const game=retro({owner:'md.retro',input,immersive:()=>true,phoneLayout:()=>false,update(){},isolate(path,cb){
   recv=cb;return {send:(...args)=>messages.push(args),presentGame:show=>{visibility.push(show);return show},close(){}}
  }});
  game.action('rom',{name:'test.md',size:12});recv({type:'hello'});recv({type:'ready'});
+ // Waiting for first frame: emulator is asked to play so it renders, but input is not captured yet.
+ assert.equal(input.owner,null);
+ assert.equal(game.gameStatus().stage,'waiting-frame');
+ assert(!visibility.includes(true));
+ assert.deepEqual(messages.at(-1),['mode',{playing:true,direct:false,immersive:true}]);
+ recv({type:'frame',image:{width:320,height:224,close(){}}});
  assert.equal(input.owner,'md.retro');assert.equal(game.phoneMedia().direct,false);
- assert(!visibility.includes(true));assert.deepEqual(messages.at(-1),['mode',{playing:true,direct:false}]);
+ assert.equal(game.gameStatus().stage,'running');
+ assert(!visibility.includes(true));assert.deepEqual(messages.at(-1),['mode',{playing:true,direct:false,immersive:true}]);
  game.close();
 });

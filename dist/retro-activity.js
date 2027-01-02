@@ -24,7 +24,8 @@ export async function gameStore(op,key,file){
  }finally{db.close()}
 }
 export function createActivity(api){
- let runtime=null,bitmap=null,file=null,core='',ready=false,playing=false,direct=false,status='',timer=null,disposed=false,configuring=false,selectedControl='',gameOptions=false,foreground=true;
+ let runtime=null,bitmap=null,file=null,core='',coreReady=false,hasFrame=false,ready=false,playing=false,direct=false,status='',timer=null,firstFrameTimer=null,lastTickAt=-Infinity,disposed=false,configuring=false,selectedControl='',gameOptions=false,foreground=true;
+ const trace=(event,detail='')=>{try{console.info?.('[MegaDive/retro]',event,detail)}catch{}};
  const padName=id=>id===-1?'Off':Object.keys(PAD).find(k=>PAD[k]===id)||'Off';
  const setBinding=(key,id)=>{const current=api.controls.get();api.controls.set({...current,[key]:id});selectedControl='';update('Controller mapping saved.')};
  function drawControls({txt,btn,sub,footer}){
@@ -153,8 +154,8 @@ export function createActivity(api){
   if(folderBusy)return;
   shelf.error='';shelf.message='';
   if(api.deviceFiles){shelf.more=false;await refreshShelf();if(!androidItems.length){shelf.message='Use the MegaDive companion to grant a game folder, then refresh.';api.update()}return}
-  if(api.immersive?.()&&api.chooseDirectory){
-   await api.leaveVR();shelf.message='Tap Link game folder again outside VR.';api.update();return;
+  if(api.immersive?.()){
+   shelf.message='Link local folders in flat mode; saved & online games play in VR.';api.update();return;
   }
   if(!api.chooseDirectory){
    if(!api.pickMedia){shelf.error='Folder selection is unavailable in this browser.';api.update();return}
@@ -363,8 +364,8 @@ export function createActivity(api){
   }
   txt(p.folder?'Import local game folder':p.coverOnly?'Choose cover art':'Choose games or videos',540,184,36,'#fff',650,'center');
   if(api.immersive?.()){
-   txt('If the file picker stays hidden, browse outside VR.',540,271,26,'#fff',550,'center');
-   btn('module:flat-pick','Exit VR to browse',291,324,498,74,true);
+   txt('File upload is unavailable inside VR. Use online or saved games.',540,271,24,'#fff',550,'center');
+   btn('module:cancel-pick','Back to shelf',370,324,340,68,true);
   }
   if(p.error||shelf.error)txt(p.error||shelf.error,540,532,23,'#ffd7ba',650,'center');
  }
@@ -373,28 +374,50 @@ export function createActivity(api){
   const local=runtime;release();
   return value.arrayBuffer().then(bytes=>{if(ready&&runtime===local)local.send('restore',{bytes},[bytes])})
  }
- function stopTimer(){clearTimeout(timer);timer=null}
+ function stopTimer(){clearTimeout(timer);timer=null;clearTimeout(firstFrameTimer);firstFrameTimer=null}
  function setPlaying(next){
   playing=next;
   // A flat screen can present the emulator directly, regardless of pointer type.
   // Immersive XR still needs its own tracked spatial game texture.
-  const flat=typeof api.immersive==='function'?!api.immersive():!!api.phoneLayout?.();
+  const vr=!!api.immersive?.();
+  const flat=typeof api.immersive==='function'?!vr:!!api.phoneLayout?.();
   direct=!!(next&&flat&&runtime?.presentGame?.(true,api.gameScreenRect?.()));
   if(!direct)runtime?.presentGame?.(false);
-  runtime?.send('mode',{playing:next,direct});
+  if(next&&vr)runtime?.send('unlockAudio');
+  runtime?.send('mode',vr?{playing:next,direct,immersive:true}:{playing:next,direct});
  }
  function release(){if(!api.input.release(api.owner))setPlaying(false)}
- function destroy(){gameOptions=false;stopTimer();release();runtime?.close();runtime=null;bitmap?.close?.();bitmap=null;file=null;ready=false;core='';gameItemId='';shelf.fetchingId='';shelf.progress=null}
+ function destroy(){gameOptions=false;stopTimer();release();runtime?.close();runtime=null;bitmap?.close?.();bitmap=null;file=null;coreReady=false;hasFrame=false;ready=false;core='';gameItemId='';lastTickAt=-Infinity;shelf.fetchingId='';shelf.progress=null}
  function update(text){status=text;api.update()}
  function load(rom){
-  const type=validateROM(rom);destroy();file=rom;core=type;update('Loading '+rom.name+'…');let local;
+  const type=validateROM(rom);destroy();file=rom;core=type;const vr=!!api.immersive?.();
+  trace('load',{name:rom.name,core:type,immersive:vr});
+  update('Loading '+rom.name+'…');let local;
   local=api.isolate('./retro-frame.html',m=>{
    if(runtime!==local||disposed)return;
-   if(m.type==='hello'){local.send('init',{file:rom,core});update('Starting '+core+' emulator…');return}
-   if(m.type==='stage'&&!ready){update(String(m.message).slice(0,100));return}
+   if(m.type==='hello'){
+    trace('hello',{core,immersive:!!api.immersive?.()});
+    local.send('init',api.immersive?.()?{file:rom,core,immersive:true}:{file:rom,core});
+    if(api.immersive?.())local.send('unlockAudio');
+    update('Starting '+core+' emulator…');return
+   }
+   if(m.type==='stage'&&!ready){trace('stage',String(m.message).slice(0,100));update(String(m.message).slice(0,100));return}
+   if(m.type==='trace'){trace(String(m.event||'frame'),String(m.detail||''));return}
    if(m.type==='ready'){
+    trace('core-ready',{core,immersive:!!api.immersive?.(),hasFrame});
+    if(api.immersive?.()&&!hasFrame){
+     if(coreReady)return;
+     coreReady=true;stopTimer();
+     // In immersive VR, do not mark the game running or capture input until a real
+     // video frame actually arrives; start playback so the core produces frames.
+     update('Waiting for first frame…');
+     local.send('unlockAudio');
+     local.send('mode',{playing:true,direct:false,immersive:true});
+     firstFrameTimer=setTimeout(()=>{if(runtime===local&&!hasFrame){trace('first-frame-timeout',{core});destroy();shelf.error='Game started but produced no video frames.';shelf.message='';api.update()}},15000);
+     return
+    }
     if(ready)return;
-    ready=true;stopTimer();shelf.fetchingId='';shelf.progress=null;
+    coreReady=true;ready=true;stopTimer();shelf.fetchingId='';shelf.progress=null;
     // The shelf activation is the play gesture. Capture only while that activity
     // is still focused; the input router waits for neutral before sending input.
     if(foreground&&!configuring&&!picker){try{capture()}catch(e){local.send('mode',{playing:false});update(e.message||'Resume game to capture controls.')}}
@@ -405,12 +428,23 @@ export function createActivity(api){
     local.send('frameAck');
     const image=m.image;if(!image||typeof image.close!=='function'||image.width>640||image.height>480||image.width<1||image.height<1){image?.close?.();return}
     if(direct){image.close();return}
-    bitmap?.close?.();bitmap=image;api.update();return
+    const first=!hasFrame;hasFrame=true;
+    bitmap?.close?.();bitmap=image;
+    if(first){
+     clearTimeout(firstFrameTimer);firstFrameTimer=null;
+     trace('first-frame',{width:image.width,height:image.height,core});
+     if(coreReady&&!ready){
+      ready=true;shelf.fetchingId='';shelf.progress=null;
+      if(foreground&&!configuring&&!picker){try{capture()}catch(e){local.send('mode',{playing:false,direct:false,immersive:true});update(e.message||'Resume game to capture controls.')}}
+      else{local.send('mode',{playing:false,direct:false,immersive:true});update('Paused')}
+     }
+    }
+    api.update();return
    }
-   if(m.type==='error'){destroy();shelf.error='Emulator: '+String(m.message||'Unable to start').slice(0,160);shelf.message='';api.update();return}
+   if(m.type==='error'){trace('error',String(m.message||'Unable to start').slice(0,160));destroy();shelf.error='Emulator: '+String(m.message||'Unable to start').slice(0,160);shelf.message='';api.update();return}
    if(m.type==='state'&&m.bytes instanceof ArrayBuffer&&m.bytes.byteLength<=ROM_LIMIT){api.download(new Blob([m.bytes]),(rom.name||'game')+'.state');update('Save state exported.')}
   });
-  runtime=local;api.update();timer=setTimeout(()=>{if(runtime===local&&!ready){destroy();shelf.error='Core did not start. Check your connection and ROM, then retry.';shelf.message='';api.update()}},90000);
+  runtime=local;api.update();timer=setTimeout(()=>{if(runtime===local&&!ready){trace('core-timeout',{core});destroy();shelf.error='Core did not start. Check your connection and ROM, then retry.';shelf.message='';api.update()}},90000);
  }
  function capture(){
   if(!ready)throw Error('Load a ROM first');
@@ -432,12 +466,29 @@ export function createActivity(api){
   shelfMove(delta){moveShelf(shelf,delta);api.update();void loadCovers()},
   shelfLaunch(){return launchIndex(shelf.selected)},
   gameFrame(){return bitmap},
+  gameStatus(){
+   const title=file?.name?titleFromName(file.name):'';
+   if(runtime){
+    if(ready&&(hasFrame||direct))return {active:true,stage:playing?'running':'paused',title,message:status,error:'',hasFrame,ready,playing};
+    if(coreReady&&!hasFrame)return {active:true,stage:'waiting-frame',title,message:status||'Waiting for first frame…',error:'',hasFrame:false,ready:false,playing:false};
+    return {active:true,stage:'loading',title,message:status||'Loading game…',error:'',hasFrame:false,ready:false,playing:false};
+   }
+   if(shelf.error)return {active:false,stage:'error',title:'',message:'',error:shelf.error,hasFrame:false,ready:false,playing:false};
+   return {active:false,stage:'idle',title:'',message:'',error:'',hasFrame:false,ready:false,playing:false};
+  },
+  tick(now){
+   if(!runtime)return;
+   const t=typeof now==='number'?now:performance.now();
+   if(t-lastTickAt<15)return;
+   lastTickAt=t;
+   runtime.send('tick',{now:t});
+  },
+  unlockAudio(){runtime?.send('unlockAudio')},
   resizeGame(){if(playing&&direct)runtime?.presentGame?.(true,api.gameScreenRect?.())},
   action(cmd,value){
    if(cmd==='cancel-pick'){cancelPick();api.update();return}
    if(picker){
     const p=picker;
-    if(cmd==='flat-pick'&&api.immersive())return api.leaveVR().then(()=>api.update()).catch(e=>pickError(p,e));
     if(cmd==='up')return browse(p,p.dir?.parent||'');
     if(cmd==='refresh')return browse(p,p.dir?.id||'');
     if(cmd.startsWith('entry:'))return readEntry(p,p.items[Number(cmd.slice(6))]);

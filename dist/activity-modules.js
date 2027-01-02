@@ -50,4 +50,7 @@ export class ActivityModules {
  shelfLaunch(id){return this.get(id)?.module?.shelfLaunch?.()}
  nowPlaying(id){return this.get(id)?.module?.nowPlaying?.()}
  gameFrame(id){return this.get(id)?.module?.gameFrame?.()||null}
+ gameStatus(id){return this.get(id)?.module?.gameStatus?.()||null}
+ tickGame(id,now){this.get(id)?.module?.tick?.(now)}
+ unlockGameAudio(id){this.get(id)?.module?.unlockAudio?.()}
 }

@@ -35,7 +35,7 @@ try{runtime=createSpatialRuntime(canvas,board,dockBoard)}catch(e){$('fatal').hid
 let worldId='coast';
 try{if(sessionStorage.getItem('megadive-world')==='studio')worldId='studio'}catch{}
 let activeWorld=runtime.switchWorld(worldId),blocks=activeWorld.blocks;
-let seated=null,tvAnchor=null,localViewer=null,needsSeatAnchor=false,screenMusic=false,gameAnchor=null,watchOverlay=false,gameCanvas=null,musicCanvas=null,lastGameFrame=null,flatGameRect=null,freezePose=null,worldFrozen=false;
+let seated=null,tvAnchor=null,localViewer=null,needsSeatAnchor=false,screenMusic=false,gameAnchor=null,watchOverlay=false,gameCanvas=null,musicCanvas=null,lastGameFrame=null,lastGameStatusKey='',flatGameRect=null,freezePose=null,worldFrozen=false;
 const panel={x:0,y:1.68,z:2.9,w:3.72,h:2.232,yaw:0,visible:true};
 let wheelKey='home',wheelPage=0,wheel=null,wheelKeyboard=false;
 const phoneLayout=()=>!session&&matchMedia('(pointer: coarse)').matches;
@@ -199,7 +199,7 @@ const media=createMediaScreen({
 });
 // The game texture has its own resource slot, never replacing the TV video.
 const gameMedia=createMediaScreen({
- createCanvas:()=>document.createElement('canvas'),pose:()=>{if(gameAnchor)return {...gameAnchor.pose};const h=session&&headPose?headPose.position:[player.x,1.68+(player.y||0),player.z];return seated?seatedMediaPose(h,player.yaw):{...summonPose(h,player.yaw,4.6),w:3.2,h:2.4,dockVisible:false}},
+ createCanvas:()=>document.createElement('canvas'),pose:()=>{if(gameAnchor)return {...gameAnchor.pose};const h=session&&headPose?headPose.position:[player.x,1.68+(player.y||0),player.z],yaw=session&&headPose?headPose.heading:player.yaw;return seated?seatedMediaPose(h,yaw):{...summonPose(h,yaw,4.6),w:3.2,h:2.4,dockVisible:false}},
  set:(source,pose,kind)=>runtime.setMedia?.(source,pose,kind,'game'),clear:()=>runtime.clearMedia?.('game'),place:p=>runtime.placeMedia?.(p,'game'),dirty:()=>runtime.markMediaDirty?.('game'),browserFocused:()=>false,openTV:()=>openLibrary('game'),notify:creatorMessage
 });
 function openYouTubeURL(url){if(!spatial)throw Error('YouTube needs the Android companion');summonPanel('address');navigateInWorld(url)}
@@ -266,6 +266,7 @@ function clearWorldBackdrop(){
 }
 function downloadLocal(blob,name){const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name.replace(/[^a-zA-Z0-9._-]/g,'_');document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),15000)}
 function pickLocal(state,done,fail){
+ if(session){queueMicrotask(()=>done(null));return ()=>{}}
  const input=$('retro-input'),label=$('retro-select-label'),picker=$('retro-picker');
  label.textContent=state?'Choose .state file':'Browse device files';
  input.value='';picker.hidden=false;
@@ -291,6 +292,11 @@ function pickLocal(state,done,fail){
  }
 }
 function pickOnlineFiles(done,fail){
+ if(session){
+  // Never exit immersive VR for a native file chooser; keep the user in-world.
+  queueMicrotask(()=>fail(Error('File upload is unavailable inside VR. Choose a saved or online game from the shelf.')));
+  return ()=>{}
+ }
  const picker=$('online-picker'),input=$('online-input'),cancel=$('online-picker-cancel');
  input.value='';picker.hidden=false;
  let active=true;
@@ -298,16 +304,15 @@ function pickOnlineFiles(done,fail){
  const onChange=()=>{const files=Array.from(input.files||[]);input.value='';finish(files)};
  const onCancel=()=>finish([]);
  input.addEventListener('change',onChange);input.addEventListener('cancel',onCancel);cancel.addEventListener('click',onCancel);
- if(session){
-  // Quest's native file chooser is not reliably visible in an immersive session.
-  // Stay on this exact page and leave the real file input ready for the next tap.
-  session.end().catch(()=>{if(active)fail(Error('Exit VR to choose files.'))})
- }else{
-  try{if(typeof input.showPicker==='function')input.showPicker();else input.click()}catch{ /* The visible input accepts a fresh tap. */ }
- }
+ try{if(typeof input.showPicker==='function')input.showPicker();else input.click()}catch{ /* The visible input accepts a fresh tap. */ }
  return ()=>{active=false;input.removeEventListener('change',onChange);input.removeEventListener('cancel',onCancel);cancel.removeEventListener('click',onCancel);input.value='';picker.hidden=true}
 }
 function pickMedia(state,done,fail,mode='media'){
+ if(session){
+  // Never exit immersive VR for a native file chooser; let the shelf show its in-world notice.
+  queueMicrotask(()=>done([]));
+  return ()=>{}
+ }
  const input=$('media-input'),picker=$('online-picker'),label=$('online-select'),cancel=$('online-picker-cancel');
  input.webkitdirectory=mode==='folder';
  input.accept=mode==='folder'?'':mode==='cover'?'image/png,image/jpeg,image/webp,image/gif,.png,.jpg,.jpeg,.webp,.gif':'.nes,.sfc,.smc,.gb,.gbc,.gba,.md,.gen,.smd,.zip,.mp4,.webm,.mkv,.mov,.m4v,.ogv,video/*';
@@ -318,8 +323,7 @@ function pickMedia(state,done,fail,mode='media'){
  const onChange=()=>{const files=Array.from(input.files||[]);input.value='';finish(files)};
  const onCancel=()=>finish([]);
  input.addEventListener('change',onChange);input.addEventListener('cancel',onCancel);cancel.addEventListener('click',onCancel);
- if(session)session.end().catch(()=>{if(active)fail(Error('Exit VR to choose files.'))});
- else{try{if(typeof input.showPicker==='function')input.showPicker();else input.click()}catch{}}
+ try{if(typeof input.showPicker==='function')input.showPicker();else input.click()}catch{}
  return ()=>{active=false;input.removeEventListener('change',onChange);input.removeEventListener('cancel',onCancel);cancel.removeEventListener('click',onCancel);input.value='';input.webkitdirectory=false;picker.hidden=true}
 }
 const deviceFiles=spatial?{
@@ -948,10 +952,37 @@ function presentCanvas(canvas,kind){
  if(surface.kind()!==kind){if(surface.kind()==='video'||surface.kind()==='browser')surface.stop();surface.showCanvas(canvas,kind)}
  else runtime.markMediaDirty?.(kind==='game'?'game':'default');
 }
+function paintGameStatus(st){
+ const canvas=screenCanvas('game',640,480),paint=canvas.getContext?.('2d');
+ if(!paint)return canvas;
+ paint.fillStyle='#071923';paint.fillRect?.(0,0,640,480);
+ paint.strokeStyle=st.stage==='error'?'#f39c7d':'#5d8a8a';paint.lineWidth=4;paint.strokeRect?.(12,12,616,456);
+ paint.textAlign='center';
+ if(st.title){paint.fillStyle='#a9efe0';paint.font='600 26px system-ui';paint.fillText?.(st.title.slice(0,36),320,168)}
+ const headline=st.stage==='error'?'Could not start game':st.stage==='waiting-frame'?'Waiting for first frame…':'Starting game…';
+ paint.fillStyle=st.stage==='error'?'#ffd7ba':'#e7f8f6';paint.font='700 32px system-ui';paint.fillText?.(headline,320,232);
+ const detail=String(st.error||st.message||'').slice(0,120);
+ if(detail){
+  paint.fillStyle='#cce5e2';paint.font='500 20px system-ui';
+  const words=detail.split(/\s+/);const lines=[];let cur='';
+  for(const w of words){const next=cur?cur+' '+w:w;if(next.length>42&&cur){lines.push(cur);cur=w}else cur=next}
+  if(cur)lines.push(cur);
+  lines.slice(0,3).forEach((line,i)=>paint.fillText?.(line,320,284+i*28));
+ }
+ return canvas;
+}
 function syncScreenSurface(){
  const frame=modules.gameFrame?.('md.retro');
- if(frame){if(frame!==lastGameFrame||gameMedia.kind()!=='game'){lastGameFrame=frame;presentCanvas(paintGame(frame),'game')}}
- else{lastGameFrame=null;if(gameMedia.kind())gameMedia.stop()}
+ if(frame){lastGameStatusKey='';if(frame!==lastGameFrame||gameMedia.kind()!=='game'){lastGameFrame=frame;presentCanvas(paintGame(frame),'game')}}
+ else{
+  lastGameFrame=null;
+  const st=modules.gameStatus?.('md.retro');
+  const showStatus=st&&(st.stage==='loading'||st.stage==='waiting-frame'||(st.stage==='error'&&session));
+  if(showStatus){
+   const key=st.stage+'|'+st.title+'|'+st.message+'|'+st.error;
+   if(key!==lastGameStatusKey||gameMedia.kind()!=='game'){lastGameStatusKey=key;presentCanvas(paintGameStatus(st),'game')}
+  }else{lastGameStatusKey='';if(gameMedia.kind())gameMedia.stop()}
+ }
  if(!screenMusic){if(media.kind()==='music')media.stop();return}
  const now=modules.nowPlaying?.('md.soundcloud');
  if(!now){screenMusic=false;if(media.kind()==='music')media.stop();return}
@@ -1064,7 +1095,7 @@ window.addEventListener('keydown',e=>{
 });window.addEventListener('keyup',e=>{keys.delete(e.key.toLowerCase());gameKeys.delete(e.key.toLowerCase());heldKeys.delete(e.key.toLowerCase())});
 window.addEventListener('blur',()=>{keys.clear();gameKeys.clear();heldKeys.clear();touchPointers.clear();directionPointers.clear();touchMask=0;releaseStick();endGrab(true);
  // Moving focus into either official player is not leaving the game session.
- setTimeout(()=>{if(!document.hidden&&document.activeElement?.closest?.('#watch-view .radio-player iframe,#radio-view .radio-player iframe')){gameInput.sample(0,true);return}gameInput.release()},0)
+ setTimeout(()=>{if(session&&session.visibilityState==='visible'){gameInput.sample(0,true);return}if(!document.hidden&&(document.activeElement?.closest?.('#watch-view .radio-player iframe,#radio-view .radio-player iframe')||document.activeElement?.classList?.contains?.('module-frame'))){gameInput.sample(0,true);return}gameInput.release()},0)
 });
 // Keep each touch independent, so sliding a direction does not release a
 // simultaneous jump/action. Capture the whole D-pad, not individual arrows.
@@ -1184,6 +1215,7 @@ function frameLoop(t,frame){
   if(flatGame)$('phone-video-toggle').hidden=true;
   else{syncPhoneVideo();syncScreenSurface()}
   if(session&&frame){
+    modules.tickGame?.('md.retro',t);
     const pose=updateHead(frame);if(!pose)return;
     if(needsXRSummon){needsXRSummon=false;if(panel.visible)summonPanel()}
     const inputs=Array.from(session.inputSources),l=inputs.find(i=>i.handedness==='left'),r=inputs.find(i=>i.handedness==='right');
@@ -1241,10 +1273,10 @@ async function enterVR(){
     started.addEventListener('end',()=>{gameInput.release();session=null;refSpace=null;headPose=null;localViewer=null;needsSeatAnchor=false;if(seated)player=seatedPose(seated);last=0;hover='';endGrab(true);faceState.clear();document.body.classList.remove('immersive');if(panel.visible)summonPanel();storePose()});
     started.addEventListener('selectstart',e=>{if(gameInput.owner||gameInput.returnGate)return;const ray=rayFrom(e.frame,e.inputSource);if(wheel&&panel.visible){pointers.pressed=e.inputSource.handedness;if(ray)updateHover([ray])}grabSuppress.delete(e.inputSource.handedness);if(ray&&beginGrab(ray,e.inputSource.handedness))grabSuppress.set(e.inputSource.handedness,performance.now()+60000)});
     started.addEventListener('selectend',e=>{pointers.pressed=null;if(gameInput.owner||gameInput.returnGate)return;if(grab&&(grab.side===e.inputSource.handedness||grab.second===e.inputSource.handedness)){const sides=[grab.side,grab.second];endGrab();for(const side of sides)if(side)grabSuppress.set(side,performance.now()+250)}});
-    started.addEventListener('select',e=>{if(gameInput.owner||gameInput.returnGate)return;if((grabSuppress.get(e.inputSource.handedness)||0)>performance.now())return;updateHead(e.frame);const ray=rayFrom(e.frame,e.inputSource);if(ray){if(wheel&&panel.visible){pointers.side=ray.side;updateHover([ray])}selectRay(ray)}});
+    started.addEventListener('select',e=>{modules.unlockGameAudio?.('md.retro');if(gameInput.owner||gameInput.returnGate)return;if((grabSuppress.get(e.inputSource.handedness)||0)>performance.now())return;updateHead(e.frame);const ray=rayFrom(e.frame,e.inputSource);if(ray){if(wheel&&panel.visible){pointers.side=ray.side;updateHover([ray])}selectRay(ray)}});
     started.addEventListener('squeeze',e=>{if(gameInput.owner){if(e.inputSource.handedness==='right')hidePanel();return}if(gameInput.returnGate)return;if(grab){endGrab(true);return}if(creator.releaseEquipment())return;updateHead(e.frame);const mode=e.inputSource.handedness==='left'?(creator.state.editing?'command':'settings'):'activities';const same=mode==='activities'?!!wheel:['command','create'].includes(mode)?boardMode===mode:mode==='settings'?(boardMode==='settings'||boardMode==='wifi'):['address','page','pageKeys'].includes(boardMode);
       if(panel.visible&&same)hidePanel();else if(mode==='activities')activities.launcher();else summonPanel(mode)});
-    started.addEventListener('visibilitychange',()=>{gameInput.release();turns.reset();endGrab(true);faceState.clear()});
+    started.addEventListener('visibilitychange',()=>{if(started.visibilityState==='visible')return;gameInput.release();turns.reset();endGrab(true);faceState.clear()});
     await runtime.startXR(started,type,refSpace);document.body.classList.add('immersive');last=0;turns.reset();needsXRSummon=true;
   }catch(e){console.warn('WebXR start failed',e);if(started)try{await started.end()}catch{}session=null;document.body.classList.remove('immersive');$('support').textContent='Could not start VR. Try Quest Browser.'}
   finally{entering=false}
@@ -1254,7 +1286,7 @@ async function enterVR(){
 let canXR=false,autoFullscreenAttempted=false;
 function requestFlatFullscreen(report=false){
  const root=document.documentElement;
- if(document.fullscreenElement||!root.requestFullscreen)return false;
+ if(session||document.fullscreenElement||!root.requestFullscreen)return false;
  try{
   const p=root.requestFullscreen({navigationUI:'hide'});
   p?.catch?.(()=>{if(report)$('support').textContent='Fullscreen unavailable in this browser'});

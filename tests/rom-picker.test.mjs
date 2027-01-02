@@ -19,23 +19,31 @@ function fixture(overrides={}){
  return {game,view,log,send:type=>recv({type})}
 }
 
-test('silent cancel in VR leaves a browse fallback, then loads in the same activity',async()=>{
- let xr=true,done,cleaned=0;
- const {game,view,send,log}=fixture({immersive:()=>xr,leaveVR:async()=>{xr=false},
-  pickLocal(state,complete){assert.equal(state,false);done=complete;return ()=>cleaned++}});
+test('silent cancel in VR stays in VR without exiting, then loads in the same activity',async()=>{
+ let xr=true,left=0,done,cleaned=0,recvRef;
+ const log=[];
+ const game=createActivity({owner:'md.retro',input:new InputRouter(),update(){},immersive:()=>xr,leaveVR:async()=>{left++;xr=false},
+  pickLocal(state,complete){assert.equal(state,false);done=complete;return ()=>cleaned++},
+  isolate(path,receive){recvRef=receive;log.push(path);return {send:(...a)=>log.push(a),close(){}}}});
+ function view(){const buttons={},text=[];game.draw({txt:s=>text.push(s),btn:(id,s)=>buttons[id]=s,footer:s=>text.push(s),croppedText:s=>text.push(s),sub:s=>text.push(s),ctx:{save(){},restore(){},beginPath(){},rect(){},clip(){},fill(){},stroke(){},fillRect(){},drawImage(){},roundRect(){return this}}});return {buttons,text:text.join(' ')}}
  game.action('choose');
  assert.equal(typeof done,'function');
  done(null);
- assert(view().buttons['module:flat-pick']);
- await game.action('flat-pick');
- assert.equal(xr,false);
+ assert.equal(view().buttons['module:flat-pick'],undefined);
+ assert(view().buttons['module:cancel-pick']);
+ assert.equal(left,0);
+ assert.equal(xr,true);
  done(new File(['x'],'archive.zip'));
  await new Promise(r=>setImmediate(r));await new Promise(r=>setImmediate(r));
  assert.match(view().text,/uncompressed|ZIP/);
  assert.equal(log.length,0);
  done(file);await new Promise(r=>setImmediate(r));await new Promise(r=>setImmediate(r));assert.equal(cleaned,1);
- send('hello');assert.equal(log[1][1].file.name,file.name);assert.equal(log[1][1].core,'nes');
- send('ready');assert(view().buttons['module:capture']);
+ recvRef({type:'hello'});assert.equal(log[1][1].file.name,file.name);assert.equal(log[1][1].core,'nes');
+ recvRef({type:'ready'});
+ // In VR, do not mark ready/capture until the first real frame arrives.
+ assert.equal(view().buttons['module:capture'],undefined);
+ recvRef({type:'frame',image:{width:256,height:240,close(){}}});
+ assert(view().buttons['module:capture']);
  game.close()
 });
 
